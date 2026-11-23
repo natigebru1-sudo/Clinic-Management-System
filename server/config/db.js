@@ -11,7 +11,7 @@ if (!DB_NAME || !/^[a-zA-Z0-9_]+$/.test(DB_NAME)) {
   );
 }
 
-const pool = mysql.createPool({
+export const pool = mysql.createPool({
   host: process.env.DB_HOST,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
