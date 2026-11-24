@@ -4,17 +4,27 @@ import { authenticateToken } from "../middlewares/authMiddleware.js";
 import { authorizeRoles } from "../middlewares/roleMiddleware.js";
 import { validate } from "../middlewares/validate.js";
 import {
+  createPatientSchema,
   getUserByIdSchema,
   getUsersByDepartmentSchema,
-  updateUserEmailSchema,
-  updateUserPasswordSchema,
   updateUserDepartmentSchema,
-  updateUserStatusSchema,
+  updateUserEmailSchema,
+  updateUserIsActiveSchema,
+  updateUserPasswordSchema,
 } from "../validators/userSchema.js";
 
 const router = Router();
 
 router.use(authenticateToken);
+
+router.post(
+  "/patients",
+  authorizeRoles("admin", "receptionist"),
+  validate(createPatientSchema),
+  UserController.createPatient,
+);
+
+router.post("/staff", authorizeRoles("admin"), UserController.createStaff);
 
 router.get(
   "/department",
@@ -23,16 +33,23 @@ router.get(
   UserController.getByDepartment,
 );
 
-router.get("/:id", validate(getUserByIdSchema), UserController.getById);
+router.get(
+  "/:id",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist", "patient"),
+  validate(getUserByIdSchema),
+  UserController.getById,
+);
 
 router.patch(
   "/:id/email",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist", "patient"),
   validate(updateUserEmailSchema),
   UserController.updateEmail,
 );
 
 router.patch(
   "/:id/password",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist", "patient"),
   validate(updateUserPasswordSchema),
   UserController.updatePassword,
 );
@@ -47,7 +64,7 @@ router.patch(
 router.patch(
   "/:id/status",
   authorizeRoles("admin"),
-  validate(updateUserStatusSchema),
+  validate(updateUserIsActiveSchema),
   UserController.updateIsActive,
 );
 
