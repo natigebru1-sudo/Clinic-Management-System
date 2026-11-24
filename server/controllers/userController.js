@@ -1,4 +1,5 @@
 import { UserModel } from "../models/userModel.js";
+import { validateCreateStaffInput } from "../validators/userSchema.js";
 
 const sanitizeUser = (user) => {
   if (!user) return null;
@@ -12,6 +13,120 @@ const parseId = (rawId) => {
 };
 
 export class UserController {
+  static async createPatient(req, res) {
+    try {
+      const {
+        email,
+        password,
+        hashed_password,
+        department = null,
+        is_active = true,
+        first_name,
+        last_name,
+        date_of_birth = null,
+        phone_number = null,
+        demographic_region,
+      } = req.body;
+
+      const rawPassword = password ?? hashed_password;
+
+      const created = await UserModel.createPatient({
+        email,
+        hashed_password: rawPassword,
+        department,
+        is_active,
+        first_name,
+        last_name,
+        date_of_birth,
+        phone_number,
+        demographic_region,
+      });
+
+      return res.status(201).json({
+        message: "Patient created successfully",
+        user: sanitizeUser(created),
+      });
+    } catch (error) {
+      if (error.code === "ER_DUP_ENTRY") {
+        return res
+          .status(409)
+          .json({ message: "Email or patient record already exists" });
+      }
+      if (
+        error.message?.includes("Valid") ||
+        error.message?.includes("required") ||
+        error.message?.includes("password")
+      ) {
+        return res.status(400).json({ message: error.message });
+      }
+      console.error("Error creating patient:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
+  static async createStaff(req, res) {
+    try {
+      if (req.user?.role !== "admin") {
+        return res.status(403).json({
+          message: "Only admin is authorized to create staff accounts",
+        });
+      }
+
+      const validationErrors = validateCreateStaffInput(req.body);
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          message: validationErrors[0],
+          errors: validationErrors,
+        });
+      }
+
+      const {
+        email,
+        password,
+        role,
+        department = null,
+        is_active = true,
+        first_name,
+        last_name,
+        phone_number,
+        specialization,
+        availability_status = "available",
+      } = req.body;
+
+      const existingUser = await UserModel.findByEmail(email);
+      if (existingUser) {
+        return res.status(409).json({ message: "User already exists" });
+      }
+
+      const createdStaff = await UserModel.createStaff({
+        email,
+        hashed_password: password,
+        role,
+        department,
+        is_active,
+        first_name,
+        last_name,
+        phone_number,
+        specialization,
+        availability_status,
+      });
+
+      return res.status(201).json({
+        message: "Staff account created successfully",
+        user: createdStaff,
+      });
+    } catch (error) {
+      if (error.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({ message: "User already exists" });
+      }
+      if (error.message === "Invalid staff role") {
+        return res.status(400).json({ message: error.message });
+      }
+      console.error("Error creating staff:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
   static async getById(req, res) {
     try {
       const targetUserId = parseId(req.params.id);
