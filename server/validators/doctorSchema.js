@@ -1,57 +1,46 @@
 import { z } from "zod";
 import {
   idParamSchema,
-  userIdParamSchema,
-  positiveInt,
   nonEmptyString,
   optionalNullableString,
+  userIdParamSchema,
 } from "./commonSchema.js";
 
-export const createDoctorSchema = {
-  body: z.object({
-    user_id: positiveInt,
-    first_name: nonEmptyString("first_name", 100),
-    last_name: nonEmptyString("last_name", 100),
+export const getDoctorByIdSchema = z.object({
+  params: idParamSchema,
+});
+
+export const getDoctorByUserIdSchema = z.object({
+  params: userIdParamSchema,
+});
+
+export const searchDoctorsSchema = z.object({
+  query: z.object({
+    first_name: optionalNullableString(100),
+    last_name: optionalNullableString(100),
     phone_number: optionalNullableString(30),
-    specialization: nonEmptyString("specialization", 100),
+    specialization: optionalNullableString(150),
   }),
-};
+});
 
-export const getDoctorByIdSchema = { params: idParamSchema };
-export const getDoctorByUserIdSchema = { params: userIdParamSchema };
-
-export const getDoctorsByFirstNameSchema = {
-  query: z.object({ first_name: nonEmptyString("first_name", 100) }),
-};
-
-export const getDoctorsByLastNameSchema = {
-  query: z.object({ last_name: nonEmptyString("last_name", 100) }),
-};
-
-export const getDoctorsBySpecializationSchema = {
-  query: z.object({ specialization: nonEmptyString("specialization", 100) }),
-};
-
-export const getDoctorByPhoneNumberSchema = {
-  query: z.object({ phone_number: nonEmptyString("phone_number", 30) }),
-};
-
-export const updateDoctorFirstNameSchema = {
+export const updateDoctorSchema = z.object({
   params: idParamSchema,
-  body: z.object({ first_name: nonEmptyString("first_name", 100) }),
-};
-
-export const updateDoctorLastNameSchema = {
-  params: idParamSchema,
-  body: z.object({ last_name: nonEmptyString("last_name", 100) }),
-};
-
-export const updateDoctorPhoneNumberSchema = {
-  params: idParamSchema,
-  body: z.object({ phone_number: optionalNullableString(30) }),
-};
-
-export const updateDoctorSpecializationSchema = {
-  params: idParamSchema,
-  body: z.object({ specialization: nonEmptyString("specialization", 100) }),
-};
+  body: z
+    .object({
+      first_name: nonEmptyString("First name", 100).optional(),
+      last_name: nonEmptyString("Last name", 100).optional(),
+      phone_number: nonEmptyString("Phone number", 30).optional(),
+      specialization: nonEmptyString("Specialization", 150).optional(),
+    })
+    .refine(
+      (data) =>
+        data.first_name !== undefined ||
+        data.last_name !== undefined ||
+        data.phone_number !== undefined ||
+        data.specialization !== undefined,
+      {
+        message:
+          "At least one field (first_name, last_name, phone_number, specialization) must be provided",
+      },
+    ),
+});
