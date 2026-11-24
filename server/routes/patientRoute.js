@@ -4,7 +4,6 @@ import { authenticateToken } from "../middlewares/authMiddleware.js";
 import { authorizeRoles } from "../middlewares/roleMiddleware.js";
 import { validate } from "../middlewares/validate.js";
 import {
-  createPatientSchema,
   getPatientByIdSchema,
   getPatientByUserIdSchema,
   searchPatientsSchema,
@@ -15,11 +14,10 @@ const router = Router();
 
 router.use(authenticateToken);
 
-router.post(
+router.get(
   "/",
-  authorizeRoles("admin", "receptionist"),
-  validate(createPatientSchema),
-  PatientController.createPatient,
+  authorizeRoles("admin", "doctor", "nurse", "receptionist"),
+  PatientController.getAllPatients,
 );
 
 router.get(
@@ -31,12 +29,14 @@ router.get(
 
 router.get(
   "/user/:userId",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist", "patient"),
   validate(getPatientByUserIdSchema),
   PatientController.getPatientByUserId,
 );
 
 router.get(
   "/:id",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist", "patient"),
   validate(getPatientByIdSchema),
   PatientController.getPatientById,
 );
