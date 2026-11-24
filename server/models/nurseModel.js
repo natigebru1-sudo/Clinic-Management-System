@@ -10,11 +10,15 @@ function normalizePositiveInt(value, label) {
   return num;
 }
 
-function normalizeRequiredString(value, label) {
+function normalizeRequiredString(value, label, maxLength = null) {
   if (typeof value !== "string" || !value.trim()) {
     throw new Error(`Valid ${label} is required`);
   }
-  return value.trim();
+  const trimmed = value.trim();
+  if (maxLength && trimmed.length > maxLength) {
+    throw new Error(`${label} must be at most ${maxLength} characters`);
+  }
+  return trimmed;
 }
 
 function normalizeAvailabilityStatus(status) {
@@ -30,50 +34,50 @@ function normalizeAvailabilityStatus(status) {
 }
 
 export class NurseModel {
-  static async createNurse(
-    user_id,
-    first_name,
-    last_name,
-    phone_number,
-    availability_status = "available",
-  ) {
-    const normalizedUserId = normalizePositiveInt(user_id, "user_id");
-    const normalizedFirstName = normalizeRequiredString(
-      first_name,
-      "first_name",
-    );
-    const normalizedLastName = normalizeRequiredString(last_name, "last_name");
-    const normalizedPhone = normalizeRequiredString(
-      phone_number,
-      "phone_number",
-    );
-    const normalizedAvailability =
-      normalizeAvailabilityStatus(availability_status);
-
-    const [results] = await pool.execute(
-      `INSERT INTO nurse (
-        user_id,
-        first_name,
-        last_name,
-        phone_number,
-        availability_status
-      ) VALUES (?, ?, ?, ?, ?)`,
-      [
-        normalizedUserId,
-        normalizedFirstName,
-        normalizedLastName,
-        normalizedPhone,
-        normalizedAvailability,
-      ],
-    );
-
-    return this.findById(results.insertId);
+  static async findAll() {
+    const [rows] = await pool.execute(`
+      SELECT
+        n.nurse_id,
+        n.user_id,
+        n.first_name,
+        n.last_name,
+        n.phone_number,
+        n.availability_status,
+        n.created_at,
+        n.updated_at,
+        u.email,
+        u.role,
+        u.department,
+        u.is_active
+      FROM nurse AS n
+      INNER JOIN users AS u ON n.user_id = u.user_id
+      ORDER BY n.nurse_id ASC
+    `);
+    return rows;
   }
 
   static async findById(nurse_id) {
     const id = normalizePositiveInt(nurse_id, "nurse_id");
     const [rows] = await pool.execute(
-      "SELECT * FROM nurse WHERE nurse_id = ? LIMIT 1",
+      `
+      SELECT
+        n.nurse_id,
+        n.user_id,
+        n.first_name,
+        n.last_name,
+        n.phone_number,
+        n.availability_status,
+        n.created_at,
+        n.updated_at,
+        u.email,
+        u.role,
+        u.department,
+        u.is_active
+      FROM nurse AS n
+      INNER JOIN users AS u ON n.user_id = u.user_id
+      WHERE n.nurse_id = ?
+      LIMIT 1
+      `,
       [id],
     );
     return rows[0] || null;
@@ -84,21 +88,21 @@ export class NurseModel {
     const [rows] = await pool.execute(
       `
       SELECT
-        nurse.nurse_id,
-        nurse.user_id,
-        nurse.first_name,
-        nurse.last_name,
-        nurse.phone_number,
-        nurse.availability_status,
-        nurse.created_at,
-        nurse.updated_at,
-        users.email,
-        users.role,
-        users.department,
-        users.is_active
-      FROM nurse
-      INNER JOIN users ON nurse.user_id = users.user_id
-      WHERE nurse.user_id = ?
+        n.nurse_id,
+        n.user_id,
+        n.first_name,
+        n.last_name,
+        n.phone_number,
+        n.availability_status,
+        n.created_at,
+        n.updated_at,
+        u.email,
+        u.role,
+        u.department,
+        u.is_active
+      FROM nurse AS n
+      INNER JOIN users AS u ON n.user_id = u.user_id
+      WHERE n.user_id = ?
       LIMIT 1
       `,
       [userId],
@@ -154,6 +158,7 @@ export class NurseModel {
     const normalizedFirstName = normalizeRequiredString(
       first_name,
       "first_name",
+      100,
     );
 
     const [results] = await pool.execute(
@@ -166,7 +171,11 @@ export class NurseModel {
 
   static async updateLastName(nurse_id, last_name) {
     const id = normalizePositiveInt(nurse_id, "nurse_id");
-    const normalizedLastName = normalizeRequiredString(last_name, "last_name");
+    const normalizedLastName = normalizeRequiredString(
+      last_name,
+      "last_name",
+      100,
+    );
 
     const [results] = await pool.execute(
       "UPDATE nurse SET last_name = ? WHERE nurse_id = ?",
@@ -181,6 +190,7 @@ export class NurseModel {
     const normalizedPhone = normalizeRequiredString(
       phone_number,
       "phone_number",
+      30,
     );
 
     const [results] = await pool.execute(
@@ -200,6 +210,50 @@ export class NurseModel {
       "UPDATE nurse SET availability_status = ? WHERE nurse_id = ?",
       [normalizedAvailability, id],
     );
+    if (results.affectedRows === 0) return null;
+    return this.findById(id);
+  }
+
+  static async updateFields(nurse_id, fields = {}) {
+    const id = normalizePositiveInt(nurse_id, "nurse_id");
+    const updates = [];
+    const values = [];
+
+    if (fields.first_name !== undefined) {
+      updates.push("first_name = ?");
+      values.push(
+        normalizeRequiredString(fields.first_name, "first_name", 100),
+      );
+    }
+
+    if (fields.last_name !== undefined) {
+      updates.push("last_name = ?");
+      values.push(normalizeRequiredString(fields.last_name, "last_name", 100));
+    }
+
+    if (fields.phone_number !== undefined) {
+      updates.push("phone_number = ?");
+      values.push(
+        normalizeRequiredString(fields.phone_number, "phone_number", 30),
+      );
+    }
+
+    if (fields.availability_status !== undefined) {
+      updates.push("availability_status = ?");
+      values.push(normalizeAvailabilityStatus(fields.availability_status));
+    }
+
+    if (updates.length === 0) {
+      return this.findById(id);
+    }
+
+    values.push(id);
+
+    const [results] = await pool.execute(
+      `UPDATE nurse SET ${updates.join(", ")} WHERE nurse_id = ?`,
+      values,
+    );
+
     if (results.affectedRows === 0) return null;
     return this.findById(id);
   }
