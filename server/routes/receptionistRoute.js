@@ -4,9 +4,9 @@ import { authenticateToken } from "../middlewares/authMiddleware.js";
 import { authorizeRoles } from "../middlewares/roleMiddleware.js";
 import { validate } from "../middlewares/validate.js";
 import {
-  createReceptionistSchema,
   getReceptionistByIdSchema,
   getReceptionistByUserIdSchema,
+  searchReceptionistsSchema,
   updateReceptionistSchema,
 } from "../validators/receptionistSchema.js";
 
@@ -14,11 +14,17 @@ const router = Router();
 
 router.use(authenticateToken);
 
-router.post(
+router.get(
   "/",
-  authorizeRoles("admin"),
-  validate(createReceptionistSchema),
-  ReceptionistController.createReceptionist,
+  authorizeRoles("admin", "receptionist"),
+  ReceptionistController.getAllReceptionists,
+);
+
+router.get(
+  "/search",
+  authorizeRoles("admin", "receptionist"),
+  validate(searchReceptionistsSchema),
+  ReceptionistController.searchReceptionists,
 );
 
 router.get(
