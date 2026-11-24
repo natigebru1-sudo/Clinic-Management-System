@@ -1,87 +1,41 @@
 import { PatientModel } from "../models/patientModel.js";
-import { UserModel } from "../models/userModel.js";
-import { parsePositiveInt } from "../utils/parseID.js";
+import { tryParsePositiveInt } from "../utils/parseID.js";
+import { sanitizeUser, sanitizeUsers } from "../utils/sanitize.js";
 
-const parseIdOrRespond = (rawId, res, fieldName = "patient ID") => {
-  try {
-    return parsePositiveInt(rawId, fieldName);
-  } catch {
-    res.status(400).json({ message: `Invalid ${fieldName}` });
-    return null;
-  }
-};
+function sanitizePatient(row) {
+  if (!row || typeof row !== "object") return null;
+  return sanitizeUser(row);
+}
+
+function sanitizePatients(rows) {
+  if (!Array.isArray(rows)) return [];
+  return sanitizeUsers(rows);
+}
 
 export class PatientController {
-  static async createPatient(req, res) {
+  static async getAllPatients(req, res) {
     try {
-      const {
-        user_id,
-        first_name,
-        last_name,
-        date_of_birth,
-        phone_number,
-        demographic_region,
-      } = req.body;
-
-      const userId = parseIdOrRespond(user_id, res, "user_id");
-      if (!userId) return;
-
-      const linkedUser = await UserModel.findById(userId);
-      if (!linkedUser) {
-        return res.status(404).json({ message: "Referenced user not found" });
-      }
-
-      const existingPatient = await PatientModel.findByUserId(userId);
-      if (existingPatient) {
-        return res
-          .status(409)
-          .json({ message: "Patient profile already exists for this user" });
-      }
-
-      const patient = await PatientModel.createPatient(
-        userId,
-        first_name,
-        last_name,
-        date_of_birth,
-        phone_number ?? null,
-        demographic_region,
-      );
-
-      return res.status(201).json({
-        message: "Patient profile created successfully",
-        patient,
-      });
+      const patients = await PatientModel.findAll();
+      return res.status(200).json({ patients: sanitizePatients(patients) });
     } catch (error) {
-      if (error.code === "ER_DUP_ENTRY") {
-        return res
-          .status(409)
-          .json({ message: "Duplicate patient record conflict" });
-      }
-      if (error.code === "ER_NO_REFERENCED_ROW_2") {
-        return res.status(400).json({ message: "Invalid user_id reference" });
-      }
-      if (
-        error.message?.includes("date of birth") ||
-        error.message?.includes("Date of birth")
-      ) {
-        return res.status(400).json({ message: error.message });
-      }
-      console.error("Error creating patient:", error);
+      console.error("Error fetching patients:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
 
   static async getPatientById(req, res) {
     try {
-      const patientId = parseIdOrRespond(req.params.id, res, "patient ID");
-      if (!patientId) return;
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid patient ID" });
+      }
 
-      const patient = await PatientModel.findById(patientId);
+      const patient = await PatientModel.findById(id);
       if (!patient) {
         return res.status(404).json({ message: "Patient not found" });
       }
 
-      return res.status(200).json({ patient });
+      return res.status(200).json({ patient: sanitizePatient(patient) });
     } catch (error) {
       console.error("Error fetching patient by ID:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -90,15 +44,17 @@ export class PatientController {
 
   static async getPatientByUserId(req, res) {
     try {
-      const userId = parseIdOrRespond(req.params.userId, res, "user ID");
-      if (!userId) return;
+      const userId = tryParsePositiveInt(req.params.userId);
+      if (!userId) {
+        return res.status(400).json({ message: "Invalid user ID" });
+      }
 
       const patient = await PatientModel.findByUserId(userId);
       if (!patient) {
-        return res.status(404).json({ message: "Patient profile not found" });
+        return res.status(404).json({ message: "Patient not found" });
       }
 
-      return res.status(200).json({ patient });
+      return res.status(200).json({ patient: sanitizePatient(patient) });
     } catch (error) {
       console.error("Error fetching patient by user ID:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -110,28 +66,34 @@ export class PatientController {
       const { first_name, last_name, phone_number, demographic_region } =
         req.query;
 
-      if (phone_number) {
-        const patient = await PatientModel.findByPhoneNumber(phone_number);
-        return res.status(200).json({ patients: patient ? [patient] : [] });
+      if (typeof phone_number === "string" && phone_number.trim()) {
+        const patient = await PatientModel.findByPhoneNumber(
+          phone_number.trim(),
+        );
+        return res
+          .status(200)
+          .json({ patients: patient ? sanitizePatients([patient]) : [] });
       }
 
-      if (first_name) {
-        const patients = await PatientModel.findByFirstName(first_name);
-        return res.status(200).json({ patients });
+      if (typeof demographic_region === "string" && demographic_region.trim()) {
+        const patients = await PatientModel.findByDemographicRegion(
+          demographic_region.trim(),
+        );
+        return res.status(200).json({ patients: sanitizePatients(patients) });
       }
 
-      if (last_name) {
-        const patients = await PatientModel.findByLastName(last_name);
-        return res.status(200).json({ patients });
+      if (typeof first_name === "string" && first_name.trim()) {
+        const patients = await PatientModel.findByFirstName(first_name.trim());
+        return res.status(200).json({ patients: sanitizePatients(patients) });
       }
 
-      if (demographic_region) {
-        const patients =
-          await PatientModel.findByDemographicRegion(demographic_region);
-        return res.status(200).json({ patients });
+      if (typeof last_name === "string" && last_name.trim()) {
+        const patients = await PatientModel.findByLastName(last_name.trim());
+        return res.status(200).json({ patients: sanitizePatients(patients) });
       }
 
-      return res.status(200).json({ patients: [] });
+      const patients = await PatientModel.findAll();
+      return res.status(200).json({ patients: sanitizePatients(patients) });
     } catch (error) {
       console.error("Error searching patients:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -140,57 +102,51 @@ export class PatientController {
 
   static async updatePatient(req, res) {
     try {
-      const patientId = parseIdOrRespond(req.params.id, res, "patient ID");
-      if (!patientId) return;
-
-      const existing = await PatientModel.findById(patientId);
-      if (!existing) {
-        return res.status(404).json({ message: "Patient not found" });
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid patient ID" });
       }
 
       const {
         first_name,
         last_name,
-        phone_number,
         date_of_birth,
+        phone_number,
         demographic_region,
       } = req.body;
+      const fields = {};
 
-      let updated = existing;
-
-      if (first_name !== undefined) {
-        updated = await PatientModel.updateFirstName(patientId, first_name);
-      }
-      if (last_name !== undefined) {
-        updated = await PatientModel.updateLastName(patientId, last_name);
-      }
-      if (phone_number !== undefined) {
-        updated = await PatientModel.updatePhoneNumber(patientId, phone_number);
-      }
-      if (date_of_birth !== undefined) {
-        updated = await PatientModel.updateDateOfBirth(
-          patientId,
-          date_of_birth,
-        );
-      }
+      if (first_name !== undefined) fields.first_name = first_name;
+      if (last_name !== undefined) fields.last_name = last_name;
+      if (date_of_birth !== undefined) fields.date_of_birth = date_of_birth;
+      if (phone_number !== undefined) fields.phone_number = phone_number;
       if (demographic_region !== undefined) {
-        updated = await PatientModel.updateDemographicRegion(
-          patientId,
-          demographic_region,
-        );
+        fields.demographic_region = demographic_region;
       }
 
+      if (Object.keys(fields).length === 0) {
+        return res.status(400).json({
+          message:
+            "At least one field (first_name, last_name, date_of_birth, phone_number, demographic_region) is required to update",
+        });
+      }
+
+      const updated = await PatientModel.updatePatientFields(id, fields);
       if (!updated) {
         return res.status(404).json({ message: "Patient not found" });
       }
 
       return res.status(200).json({
-        message: "Patient profile updated successfully",
-        patient: updated,
+        message: "Patient updated successfully",
+        patient: sanitizePatient(updated),
       });
     } catch (error) {
+      if (error.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({ message: "Phone number already in use" });
+      }
       if (
-        error.message?.includes("date of birth") ||
+        error.message?.includes("Invalid") ||
+        error.message?.includes("required") ||
         error.message?.includes("Date of birth")
       ) {
         return res.status(400).json({ message: error.message });
