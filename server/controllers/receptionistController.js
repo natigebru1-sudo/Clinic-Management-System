@@ -1,79 +1,45 @@
 import { ReceptionistModel } from "../models/receptionistModel.js";
-import { UserModel } from "../models/userModel.js";
-import { parsePositiveInt } from "../utils/parseID.js";
+import { tryParsePositiveInt } from "../utils/parseID.js";
+import { sanitizeUser, sanitizeUsers } from "../utils/sanitize.js";
 
-const parseIdOrRespond = (rawId, res, fieldName = "receptionist ID") => {
-  try {
-    return parsePositiveInt(rawId, fieldName);
-  } catch {
-    res.status(400).json({ message: `Invalid ${fieldName}` });
-    return null;
-  }
-};
+function sanitizeReceptionist(row) {
+  if (!row || typeof row !== "object") return null;
+  return sanitizeUser(row);
+}
+
+function sanitizeReceptionists(rows) {
+  if (!Array.isArray(rows)) return [];
+  return sanitizeUsers(rows);
+}
 
 export class ReceptionistController {
-  static async createReceptionist(req, res) {
+  static async getAllReceptionists(req, res) {
     try {
-      const { user_id, first_name, last_name, phone_number } = req.body;
-
-      const userId = parseIdOrRespond(user_id, res, "user_id");
-      if (!userId) return;
-
-      const linkedUser = await UserModel.findById(userId);
-      if (!linkedUser) {
-        return res.status(404).json({ message: "Referenced user not found" });
-      }
-
-      const existingReceptionist = await ReceptionistModel.findByUserId(userId);
-      if (existingReceptionist) {
-        return res.status(409).json({
-          message: "Receptionist profile already exists for this user",
-        });
-      }
-
-      const receptionist = await ReceptionistModel.createReceptionist(
-        userId,
-        first_name,
-        last_name,
-        phone_number,
-      );
-
-      return res.status(201).json({
-        message: "Receptionist profile created successfully",
-        receptionist,
-      });
+      const receptionists = await ReceptionistModel.findAll();
+      return res
+        .status(200)
+        .json({ receptionists: sanitizeReceptionists(receptionists) });
     } catch (error) {
-      if (error.code === "ER_DUP_ENTRY") {
-        return res
-          .status(409)
-          .json({ message: "Duplicate receptionist record conflict" });
-      }
-      if (error.code === "ER_NO_REFERENCED_ROW_2") {
-        return res.status(400).json({ message: "Invalid user_id reference" });
-      }
-      if (error.message?.startsWith("Valid ")) {
-        return res.status(400).json({ message: error.message });
-      }
-      console.error("Error creating receptionist:", error);
+      console.error("Error fetching receptionists:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
 
   static async getReceptionistById(req, res) {
     try {
-      const receptionistId = parseIdOrRespond(
-        req.params.id,
-        res,
-        "receptionist ID",
-      );
-      if (!receptionistId) return;
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid receptionist ID" });
+      }
 
-      const receptionist = await ReceptionistModel.findById(receptionistId);
+      const receptionist = await ReceptionistModel.findById(id);
       if (!receptionist) {
         return res.status(404).json({ message: "Receptionist not found" });
       }
 
-      return res.status(200).json({ receptionist });
+      return res
+        .status(200)
+        .json({ receptionist: sanitizeReceptionist(receptionist) });
     } catch (error) {
       console.error("Error fetching receptionist by ID:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -82,70 +48,101 @@ export class ReceptionistController {
 
   static async getReceptionistByUserId(req, res) {
     try {
-      const userId = parseIdOrRespond(req.params.userId, res, "user ID");
-      if (!userId) return;
+      const userId = tryParsePositiveInt(req.params.userId);
+      if (!userId) {
+        return res.status(400).json({ message: "Invalid user ID" });
+      }
 
       const receptionist = await ReceptionistModel.findByUserId(userId);
       if (!receptionist) {
-        return res
-          .status(404)
-          .json({ message: "Receptionist profile not found" });
+        return res.status(404).json({ message: "Receptionist not found" });
       }
 
-      return res.status(200).json({ receptionist });
+      return res
+        .status(200)
+        .json({ receptionist: sanitizeReceptionist(receptionist) });
     } catch (error) {
       console.error("Error fetching receptionist by user ID:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
 
+  static async searchReceptionists(req, res) {
+    try {
+      const { first_name, last_name, phone_number } = req.query;
+
+      if (typeof phone_number === "string" && phone_number.trim()) {
+        const receptionist = await ReceptionistModel.findByPhoneNumber(
+          phone_number.trim(),
+        );
+        return res.status(200).json({
+          receptionists: receptionist
+            ? sanitizeReceptionists([receptionist])
+            : [],
+        });
+      }
+
+      if (typeof first_name === "string" && first_name.trim()) {
+        const receptionists = await ReceptionistModel.findByFirstName(
+          first_name.trim(),
+        );
+        return res
+          .status(200)
+          .json({ receptionists: sanitizeReceptionists(receptionists) });
+      }
+
+      if (typeof last_name === "string" && last_name.trim()) {
+        const receptionists = await ReceptionistModel.findByLastName(
+          last_name.trim(),
+        );
+        return res
+          .status(200)
+          .json({ receptionists: sanitizeReceptionists(receptionists) });
+      }
+
+      const receptionists = await ReceptionistModel.findAll();
+      return res
+        .status(200)
+        .json({ receptionists: sanitizeReceptionists(receptionists) });
+    } catch (error) {
+      console.error("Error searching receptionists:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
   static async updateReceptionist(req, res) {
     try {
-      const receptionistId = parseIdOrRespond(
-        req.params.id,
-        res,
-        "receptionist ID",
-      );
-      if (!receptionistId) return;
-
-      const existing = await ReceptionistModel.findById(receptionistId);
-      if (!existing) {
-        return res.status(404).json({ message: "Receptionist not found" });
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid receptionist ID" });
       }
 
       const { first_name, last_name, phone_number } = req.body;
-      let updated = existing;
+      const fields = {};
 
-      if (first_name !== undefined) {
-        updated = await ReceptionistModel.updateFirstName(
-          receptionistId,
-          first_name,
-        );
-      }
-      if (last_name !== undefined) {
-        updated = await ReceptionistModel.updateLastName(
-          receptionistId,
-          last_name,
-        );
-      }
-      if (phone_number !== undefined) {
-        updated = await ReceptionistModel.updatePhoneNumber(
-          receptionistId,
-          phone_number,
-        );
+      if (first_name !== undefined) fields.first_name = first_name;
+      if (last_name !== undefined) fields.last_name = last_name;
+      if (phone_number !== undefined) fields.phone_number = phone_number;
+
+      if (Object.keys(fields).length === 0) {
+        return res.status(400).json({
+          message:
+            "At least one field (first_name, last_name, phone_number) is required to update",
+        });
       }
 
+      const updated = await ReceptionistModel.updateFields(id, fields);
       if (!updated) {
         return res.status(404).json({ message: "Receptionist not found" });
       }
 
       return res.status(200).json({
-        message: "Receptionist profile updated successfully",
-        receptionist: updated,
+        message: "Receptionist updated successfully",
+        receptionist: sanitizeReceptionist(updated),
       });
     } catch (error) {
-      if (error.message?.startsWith("Valid ")) {
-        return res.status(400).json({ message: error.message });
+      if (error.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({ message: "Phone number already in use" });
       }
       console.error("Error updating receptionist:", error);
       return res.status(500).json({ message: "Internal server error" });
