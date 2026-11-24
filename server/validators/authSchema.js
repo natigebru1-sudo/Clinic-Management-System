@@ -3,7 +3,7 @@ import { optionalNullableString } from "./commonSchema.js";
 import { userRoleEnum } from "./userSchema.js";
 
 export const registerSchema = z.object({
-  email: z.string().trim().pipe(z.email("Invalid email address")).max(255),
+  email: z.string().trim().max(255).pipe(z.email("Invalid email address")),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
