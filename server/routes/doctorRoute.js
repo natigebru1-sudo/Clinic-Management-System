@@ -2,31 +2,50 @@ import { Router } from "express";
 import { DoctorController } from "../controllers/doctorController.js";
 import { authenticateToken } from "../middlewares/authMiddleware.js";
 import { authorizeRoles } from "../middlewares/roleMiddleware.js";
+import { validate } from "../middlewares/validate.js";
+import {
+  getDoctorByIdSchema,
+  getDoctorByUserIdSchema,
+  searchDoctorsSchema,
+  updateDoctorSchema,
+} from "../validators/doctorSchema.js";
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.post("/", authorizeRoles("admin"), DoctorController.createDoctor);
-
-router.get("/user/:userId", DoctorController.getDoctorByUserId);
-router.get("/search/first-name", DoctorController.getDoctorsByFirstName);
-router.get("/search/last-name", DoctorController.getDoctorsByLastName);
 router.get(
-  "/search/specialization",
-  DoctorController.getDoctorsBySpecialization,
+  "/",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist"),
+  DoctorController.getAllDoctors,
 );
-router.get("/search/phone", DoctorController.getDoctorByPhoneNumber);
 
-router.get("/:id", DoctorController.getDoctorById);
+router.get(
+  "/search",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist"),
+  validate(searchDoctorsSchema),
+  DoctorController.searchDoctors,
+);
 
-router.patch("/:id/first-name", DoctorController.updateFirstName);
-router.patch("/:id/last-name", DoctorController.updateLastName);
-router.patch("/:id/phone-number", DoctorController.updatePhoneNumber);
+router.get(
+  "/user/:userId",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist"),
+  validate(getDoctorByUserIdSchema),
+  DoctorController.getDoctorByUserId,
+);
+
+router.get(
+  "/:id",
+  authorizeRoles("admin", "doctor", "nurse", "receptionist"),
+  validate(getDoctorByIdSchema),
+  DoctorController.getDoctorById,
+);
+
 router.patch(
-  "/:id/specialization",
-  authorizeRoles("admin"),
-  DoctorController.updateSpecialization,
+  "/:id",
+  authorizeRoles("admin", "doctor"),
+  validate(updateDoctorSchema),
+  DoctorController.updateDoctor,
 );
 
 export default router;
