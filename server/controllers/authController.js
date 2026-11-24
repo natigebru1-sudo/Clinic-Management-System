@@ -4,92 +4,7 @@ import { UserModel } from "../models/userModel.js";
 import { sanitizeUser } from "../utils/sanitize.js";
 import { parsePositiveInt } from "../utils/parseID.js";
 
-const STAFF_ROLES = new Set(["admin", "doctor", "nurse", "receptionist"]);
-
 export class AuthController {
-  static async register(req, res) {
-    try {
-      const actorRole = req.user?.role;
-      if (!["admin", "receptionist"].includes(actorRole)) {
-        return res.status(403).json({
-          message: "Only admin or receptionist can register accounts",
-        });
-      }
-
-      const { email, password, department, role } = req.body;
-
-      if (
-        !email ||
-        typeof email !== "string" ||
-        !email.trim() ||
-        !password ||
-        typeof password !== "string"
-      ) {
-        return res
-          .status(400)
-          .json({ message: "Email and password are required" });
-      }
-
-      if (password.length < 8) {
-        return res
-          .status(400)
-          .json({ message: "Password must be at least 8 characters" });
-      }
-
-      const targetRole = role ?? "patient";
-
-      // Receptionists are restricted to registering patient accounts only
-      if (actorRole === "receptionist" && targetRole !== "patient") {
-        return res.status(403).json({
-          message:
-            "Receptionists are only authorized to register patient accounts",
-        });
-      }
-
-      // Only admins can register staff accounts
-      if (STAFF_ROLES.has(targetRole) && actorRole !== "admin") {
-        return res.status(403).json({
-          message: "Only admin can register staff accounts",
-        });
-      }
-
-      const existingUser = await UserModel.findByEmail(email);
-      if (existingUser) {
-        return res.status(409).json({ message: "User already exists" });
-      }
-
-      const createdUser = await UserModel.createUser({
-        email,
-        hashed_password: password,
-        department:
-          typeof department === "string" && department.trim()
-            ? department.trim()
-            : null,
-        role: targetRole,
-      });
-
-      const safeUser = sanitizeUser(createdUser);
-
-      const token = jwt.sign(
-        {
-          user_id: safeUser.user_id,
-          email: safeUser.email,
-          role: safeUser.role,
-        },
-        process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN || "1h" },
-      );
-
-      return res.status(201).json({ token, user: safeUser });
-    } catch (error) {
-      if (error.code === "ER_DUP_ENTRY") {
-        return res.status(409).json({ message: "User already exists" });
-      }
-      console.error("Error during registration:", error);
-      return res.status(500).json({ message: "Internal server error" });
-    }
-  }
-
   static async login(req, res) {
     try {
       const { email, password } = req.body;
@@ -122,7 +37,7 @@ export class AuthController {
       const token = jwt.sign(
         { user_id: user.user_id, email: user.email, role: user.role },
         process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN || "1h" },
+        { expiresIn: process.env.JWT_EXPIRES_IN },
       );
 
       return res.status(200).json({
