@@ -8,53 +8,60 @@ function normalizePositiveInt(value, label) {
   return num;
 }
 
-function normalizeRequiredString(value, label) {
+function normalizeRequiredString(value, label, maxLength = null) {
   if (typeof value !== "string" || !value.trim()) {
     throw new Error(`Valid ${label} is required`);
   }
-  return value.trim();
+  const trimmed = value.trim();
+  if (maxLength && trimmed.length > maxLength) {
+    throw new Error(`${label} must be at most ${maxLength} characters`);
+  }
+  return trimmed;
 }
 
 export class ReceptionistModel {
-  static async createReceptionist(
-    user_id,
-    first_name,
-    last_name,
-    phone_number,
-  ) {
-    const normalizedUserId = normalizePositiveInt(user_id, "user_id");
-    const normalizedFirstName = normalizeRequiredString(
-      first_name,
-      "first_name",
-    );
-    const normalizedLastName = normalizeRequiredString(last_name, "last_name");
-    const normalizedPhone = normalizeRequiredString(
-      phone_number,
-      "phone_number",
-    );
-
-    const [results] = await pool.execute(
-      `INSERT INTO receptionist (
-        user_id,
-        first_name,
-        last_name,
-        phone_number
-      ) VALUES (?, ?, ?, ?)`,
-      [
-        normalizedUserId,
-        normalizedFirstName,
-        normalizedLastName,
-        normalizedPhone,
-      ],
-    );
-
-    return this.findById(results.insertId);
+  static async findAll() {
+    const [rows] = await pool.execute(`
+      SELECT
+        r.receptionist_id,
+        r.user_id,
+        r.first_name,
+        r.last_name,
+        r.phone_number,
+        r.created_at,
+        r.updated_at,
+        u.email,
+        u.role,
+        u.department,
+        u.is_active
+      FROM receptionist AS r
+      INNER JOIN users AS u ON r.user_id = u.user_id
+      ORDER BY r.receptionist_id ASC
+    `);
+    return rows;
   }
 
   static async findById(receptionist_id) {
     const id = normalizePositiveInt(receptionist_id, "receptionist_id");
     const [rows] = await pool.execute(
-      "SELECT * FROM receptionist WHERE receptionist_id = ? LIMIT 1",
+      `
+      SELECT
+        r.receptionist_id,
+        r.user_id,
+        r.first_name,
+        r.last_name,
+        r.phone_number,
+        r.created_at,
+        r.updated_at,
+        u.email,
+        u.role,
+        u.department,
+        u.is_active
+      FROM receptionist AS r
+      INNER JOIN users AS u ON r.user_id = u.user_id
+      WHERE r.receptionist_id = ?
+      LIMIT 1
+      `,
       [id],
     );
     return rows[0] || null;
@@ -65,20 +72,20 @@ export class ReceptionistModel {
     const [rows] = await pool.execute(
       `
       SELECT
-        receptionist.receptionist_id,
-        receptionist.user_id,
-        receptionist.first_name,
-        receptionist.last_name,
-        receptionist.phone_number,
-        receptionist.created_at,
-        receptionist.updated_at,
-        users.email,
-        users.role,
-        users.department,
-        users.is_active
-      FROM receptionist
-      INNER JOIN users ON receptionist.user_id = users.user_id
-      WHERE receptionist.user_id = ?
+        r.receptionist_id,
+        r.user_id,
+        r.first_name,
+        r.last_name,
+        r.phone_number,
+        r.created_at,
+        r.updated_at,
+        u.email,
+        u.role,
+        u.department,
+        u.is_active
+      FROM receptionist AS r
+      INNER JOIN users AS u ON r.user_id = u.user_id
+      WHERE r.user_id = ?
       LIMIT 1
       `,
       [userId],
@@ -124,6 +131,7 @@ export class ReceptionistModel {
     const normalizedFirstName = normalizeRequiredString(
       first_name,
       "first_name",
+      100,
     );
 
     const [results] = await pool.execute(
@@ -136,7 +144,11 @@ export class ReceptionistModel {
 
   static async updateLastName(receptionist_id, last_name) {
     const id = normalizePositiveInt(receptionist_id, "receptionist_id");
-    const normalizedLastName = normalizeRequiredString(last_name, "last_name");
+    const normalizedLastName = normalizeRequiredString(
+      last_name,
+      "last_name",
+      100,
+    );
 
     const [results] = await pool.execute(
       "UPDATE receptionist SET last_name = ? WHERE receptionist_id = ?",
@@ -151,12 +163,52 @@ export class ReceptionistModel {
     const normalizedPhone = normalizeRequiredString(
       phone_number,
       "phone_number",
+      30,
     );
 
     const [results] = await pool.execute(
       "UPDATE receptionist SET phone_number = ? WHERE receptionist_id = ?",
       [normalizedPhone, id],
     );
+    if (results.affectedRows === 0) return null;
+    return this.findById(id);
+  }
+
+  static async updateFields(receptionist_id, fields = {}) {
+    const id = normalizePositiveInt(receptionist_id, "receptionist_id");
+    const updates = [];
+    const values = [];
+
+    if (fields.first_name !== undefined) {
+      updates.push("first_name = ?");
+      values.push(
+        normalizeRequiredString(fields.first_name, "first_name", 100),
+      );
+    }
+
+    if (fields.last_name !== undefined) {
+      updates.push("last_name = ?");
+      values.push(normalizeRequiredString(fields.last_name, "last_name", 100));
+    }
+
+    if (fields.phone_number !== undefined) {
+      updates.push("phone_number = ?");
+      values.push(
+        normalizeRequiredString(fields.phone_number, "phone_number", 30),
+      );
+    }
+
+    if (updates.length === 0) {
+      return this.findById(id);
+    }
+
+    values.push(id);
+
+    const [results] = await pool.execute(
+      `UPDATE receptionist SET ${updates.join(", ")} WHERE receptionist_id = ?`,
+      values,
+    );
+
     if (results.affectedRows === 0) return null;
     return this.findById(id);
   }
