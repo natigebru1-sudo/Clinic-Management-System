@@ -1,6 +1,13 @@
 import bcrypt from "bcryptjs";
 import { pool } from "../config/db.js";
 
+function requireTrimmedString(value, fieldName) {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new Error(`${fieldName} is required`);
+  }
+  return value.trim();
+}
+
 export class UserModel {
   static async createUser({
     email,
@@ -20,6 +27,218 @@ export class UserModel {
     return this.findById(results.insertId);
   }
 
+  static async createStaff({
+    email,
+    hashed_password,
+    role,
+    department = null,
+    is_active = true,
+    first_name,
+    last_name,
+    phone_number,
+    specialization,
+    availability_status = "available",
+  }) {
+    const validStaffRoles = new Set([
+      "admin",
+      "doctor",
+      "nurse",
+      "receptionist",
+    ]);
+    if (!validStaffRoles.has(role)) {
+      throw new Error("Invalid staff role");
+    }
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedDept =
+        typeof department === "string" && department.trim()
+          ? department.trim()
+          : null;
+      const hashPassword = await bcrypt.hash(hashed_password, 10);
+
+      const [userResult] = await connection.execute(
+        `INSERT INTO users (email, hashed_password, role, department, is_active)
+         VALUES (?, ?, ?, ?, ?)`,
+        [normalizedEmail, hashPassword, role, normalizedDept, is_active],
+      );
+
+      const userId = userResult.insertId;
+      let profile = null;
+
+      if (role === "doctor") {
+        const [docResult] = await connection.execute(
+          `INSERT INTO doctor (user_id, first_name, last_name, phone_number, specialization)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            userId,
+            first_name.trim(),
+            last_name.trim(),
+            phone_number.trim(),
+            specialization.trim(),
+          ],
+        );
+        profile = {
+          doctor_id: docResult.insertId,
+          user_id: userId,
+          first_name: first_name.trim(),
+          last_name: last_name.trim(),
+          phone_number: phone_number.trim(),
+          specialization: specialization.trim(),
+        };
+      } else if (role === "nurse") {
+        const nurseStatus =
+          availability_status === "unavailable" ? "unavailable" : "available";
+        const [nurseResult] = await connection.execute(
+          `INSERT INTO nurse (user_id, first_name, last_name, phone_number, availability_status)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            userId,
+            first_name.trim(),
+            last_name.trim(),
+            phone_number.trim(),
+            nurseStatus,
+          ],
+        );
+        profile = {
+          nurse_id: nurseResult.insertId,
+          user_id: userId,
+          first_name: first_name.trim(),
+          last_name: last_name.trim(),
+          phone_number: phone_number.trim(),
+          availability_status: nurseStatus,
+        };
+      } else if (role === "receptionist") {
+        const [recResult] = await connection.execute(
+          `INSERT INTO receptionist (user_id, first_name, last_name, phone_number)
+           VALUES (?, ?, ?, ?)`,
+          [userId, first_name.trim(), last_name.trim(), phone_number.trim()],
+        );
+        profile = {
+          receptionist_id: recResult.insertId,
+          user_id: userId,
+          first_name: first_name.trim(),
+          last_name: last_name.trim(),
+          phone_number: phone_number.trim(),
+        };
+      }
+
+      await connection.commit();
+
+      return {
+        user_id: userId,
+        email: normalizedEmail,
+        role,
+        department: normalizedDept,
+        is_active: Boolean(is_active),
+        profile,
+      };
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  static async createPatient({
+    email,
+    hashed_password,
+    department = null,
+    is_active = true,
+    first_name,
+    last_name,
+    date_of_birth = null,
+    phone_number = null,
+    demographic_region,
+  }) {
+    const normalizedEmail = requireTrimmedString(email, "email").toLowerCase();
+    const normalizedDept =
+      typeof department === "string" && department.trim()
+        ? department.trim()
+        : null;
+
+    const normalizedFirstName = requireTrimmedString(first_name, "first_name");
+    const normalizedLastName = requireTrimmedString(last_name, "last_name");
+    const normalizedRegion = requireTrimmedString(
+      demographic_region,
+      "demographic_region",
+    );
+    const normalizedPhone =
+      typeof phone_number === "string" && phone_number.trim()
+        ? phone_number.trim()
+        : null;
+    const normalizedDob =
+      typeof date_of_birth === "string" && date_of_birth.trim()
+        ? date_of_birth.trim()
+        : null;
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+
+      const hashPassword = await bcrypt.hash(hashed_password, 10);
+
+      const [userResult] = await connection.execute(
+        `INSERT INTO users (email, hashed_password, role, department, is_active)
+         VALUES (?, ?, ?, ?, ?)`,
+        [normalizedEmail, hashPassword, "patient", normalizedDept, is_active],
+      );
+
+      const userId = userResult.insertId;
+
+      const [patientResult] = await connection.execute(
+        `INSERT INTO patient (
+          user_id,
+          first_name,
+          last_name,
+          date_of_birth,
+          phone_number,
+          demographic_region
+        ) VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          userId,
+          normalizedFirstName,
+          normalizedLastName,
+          normalizedDob,
+          normalizedPhone,
+          normalizedRegion,
+        ],
+      );
+
+      await connection.commit();
+
+      return {
+        user_id: userId,
+        email: normalizedEmail,
+        role: "patient",
+        department: normalizedDept,
+        is_active: Boolean(is_active),
+        profile: {
+          patient_id: patientResult.insertId,
+          user_id: userId,
+          first_name: normalizedFirstName,
+          last_name: normalizedLastName,
+          date_of_birth: normalizedDob,
+          phone_number: normalizedPhone,
+          demographic_region: normalizedRegion,
+        },
+      };
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  static patientCreate(data) {
+    return this.createPatient(data);
+  }
+
   static async findById(user_id) {
     const [rows] = await pool.execute(
       "SELECT * FROM users WHERE user_id = ? LIMIT 1",
@@ -29,6 +248,9 @@ export class UserModel {
   }
 
   static async findByEmail(email) {
+    if (typeof email !== "string" || !email.trim()) {
+      return null;
+    }
     const [rows] = await pool.execute(
       "SELECT * FROM users WHERE email = ? LIMIT 1",
       [email.trim().toLowerCase()],
