@@ -4,31 +4,27 @@ import { authenticateToken } from "../middlewares/authMiddleware.js";
 import { authorizeRoles } from "../middlewares/roleMiddleware.js";
 import { validate } from "../middlewares/validate.js";
 import {
-  createNurseSchema,
   getNurseByIdSchema,
   getNurseByUserIdSchema,
-  getNursesByAvailabilitySchema,
+  searchNursesSchema,
   updateNurseSchema,
-  updateNurseAvailabilitySchema,
 } from "../validators/nurseSchema.js";
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.post(
+router.get(
   "/",
-  authorizeRoles("admin"),
-  validate(createNurseSchema),
-  NurseController.createNurse,
+  authorizeRoles("admin", "doctor", "nurse", "receptionist"),
+  NurseController.getAllNurses,
 );
 
-// Must come before /:id so "availability" isn't treated as an ID
 router.get(
-  "/availability",
+  "/search",
   authorizeRoles("admin", "doctor", "nurse", "receptionist"),
-  validate(getNursesByAvailabilitySchema),
-  NurseController.getNursesByAvailability,
+  validate(searchNursesSchema),
+  NurseController.searchNurses,
 );
 
 router.get(
@@ -43,13 +39,6 @@ router.get(
   authorizeRoles("admin", "doctor", "nurse", "receptionist"),
   validate(getNurseByIdSchema),
   NurseController.getNurseById,
-);
-
-router.patch(
-  "/:id/availability",
-  authorizeRoles("admin", "nurse"),
-  validate(updateNurseAvailabilitySchema),
-  NurseController.updateNurseAvailability,
 );
 
 router.patch(
