@@ -96,21 +96,11 @@ export class AppointmentModel {
       `INSERT INTO appointment (
         patient_id,
         doctor_id,
-        nurse_id,
-        receptionist_id,
         appointment_date,
         appointment_time,
         status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        patientId,
-        doctorId,
-        nurseId,
-        receptionistId,
-        normalizedDate,
-        normalizedTime,
-        normalizedStatus,
-      ],
+      ) VALUES (?, ?, ?, ?, ?)`,
+      [patientId, doctorId, normalizedDate, normalizedTime, normalizedStatus],
     );
 
     return this.findById(results.insertId);
@@ -128,7 +118,6 @@ export class AppointmentModel {
   static async findByFilters({
     patient_id,
     doctor_id,
-    nurse_id,
     appointment_date,
     status,
   } = {}) {
@@ -142,10 +131,6 @@ export class AppointmentModel {
     if (doctor_id !== undefined) {
       conditions.push("doctor_id = ?");
       params.push(normalizePositiveInt(doctor_id, "doctor_id"));
-    }
-    if (nurse_id !== undefined) {
-      conditions.push("nurse_id = ?");
-      params.push(normalizePositiveInt(nurse_id, "nurse_id"));
     }
     if (appointment_date !== undefined) {
       conditions.push("appointment_date = ?");
@@ -174,16 +159,6 @@ export class AppointmentModel {
     if (fields.doctor_id !== undefined) {
       updates.push("doctor_id = ?");
       params.push(normalizePositiveInt(fields.doctor_id, "doctor_id"));
-    }
-    if (fields.nurse_id !== undefined) {
-      updates.push("nurse_id = ?");
-      params.push(normalizeNullablePositiveInt(fields.nurse_id, "nurse_id"));
-    }
-    if (fields.receptionist_id !== undefined) {
-      updates.push("receptionist_id = ?");
-      params.push(
-        normalizeNullablePositiveInt(fields.receptionist_id, "receptionist_id"),
-      );
     }
     if (fields.appointment_date !== undefined) {
       updates.push("appointment_date = ?");
