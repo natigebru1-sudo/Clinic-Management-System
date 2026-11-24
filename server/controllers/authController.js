@@ -4,14 +4,24 @@ import { UserModel } from "../models/userModel.js";
 import { sanitizeUser } from "../utils/sanitize.js";
 import { parsePositiveInt } from "../utils/parseID.js";
 
+const STAFF_ROLES = new Set(["admin", "doctor", "nurse", "receptionist"]);
+
 export class AuthController {
   static async register(req, res) {
     try {
-      const { email, password, department } = req.body;
+      const actorRole = req.user?.role;
+      if (!["admin", "receptionist"].includes(actorRole)) {
+        return res.status(403).json({
+          message: "Only admin or receptionist can register accounts",
+        });
+      }
+
+      const { email, password, department, role } = req.body;
 
       if (
         !email ||
         typeof email !== "string" ||
+        !email.trim() ||
         !password ||
         typeof password !== "string"
       ) {
@@ -26,6 +36,23 @@ export class AuthController {
           .json({ message: "Password must be at least 8 characters" });
       }
 
+      const targetRole = role ?? "patient";
+
+      // Receptionists are restricted to registering patient accounts only
+      if (actorRole === "receptionist" && targetRole !== "patient") {
+        return res.status(403).json({
+          message:
+            "Receptionists are only authorized to register patient accounts",
+        });
+      }
+
+      // Only admins can register staff accounts
+      if (STAFF_ROLES.has(targetRole) && actorRole !== "admin") {
+        return res.status(403).json({
+          message: "Only admin can register staff accounts",
+        });
+      }
+
       const existingUser = await UserModel.findByEmail(email);
       if (existingUser) {
         return res.status(409).json({ message: "User already exists" });
@@ -38,7 +65,7 @@ export class AuthController {
           typeof department === "string" && department.trim()
             ? department.trim()
             : null,
-        role: "patient",
+        role: targetRole,
       });
 
       const safeUser = sanitizeUser(createdUser);
