@@ -1,33 +1,43 @@
 import { z } from "zod";
 import {
   idParamSchema,
-  userIdParamSchema,
-  positiveInt,
   nonEmptyString,
   optionalNullableString,
+  userIdParamSchema,
 } from "./commonSchema.js";
 
-export const createReceptionistSchema = {
-  body: z.object({
-    user_id: positiveInt,
-    first_name: nonEmptyString("first_name", 100),
-    last_name: nonEmptyString("last_name", 100),
+export const getReceptionistByIdSchema = z.object({
+  params: idParamSchema,
+});
+
+export const getReceptionistByUserIdSchema = z.object({
+  params: userIdParamSchema,
+});
+
+export const searchReceptionistsSchema = z.object({
+  query: z.object({
+    first_name: optionalNullableString(100),
+    last_name: optionalNullableString(100),
     phone_number: optionalNullableString(30),
   }),
-};
+});
 
-export const getReceptionistByIdSchema = { params: idParamSchema };
-export const getReceptionistByUserIdSchema = { params: userIdParamSchema };
-
-export const updateReceptionistSchema = {
+export const updateReceptionistSchema = z.object({
   params: idParamSchema,
   body: z
     .object({
-      first_name: nonEmptyString("first_name", 100).optional(),
-      last_name: nonEmptyString("last_name", 100).optional(),
-      phone_number: optionalNullableString(30),
+      first_name: nonEmptyString("First name", 100).optional(),
+      last_name: nonEmptyString("Last name", 100).optional(),
+      phone_number: nonEmptyString("Phone number", 30).optional(),
     })
-    .refine((data) => Object.keys(data).length > 0, {
-      message: "At least one field must be provided",
-    }),
-};
+    .refine(
+      (data) =>
+        data.first_name !== undefined ||
+        data.last_name !== undefined ||
+        data.phone_number !== undefined,
+      {
+        message:
+          "At least one field (first_name, last_name, phone_number) must be provided",
+      },
+    ),
+});
