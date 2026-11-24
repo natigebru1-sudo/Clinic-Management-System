@@ -1,80 +1,41 @@
 import { NurseModel } from "../models/nurseModel.js";
-import { UserModel } from "../models/userModel.js";
-import { parsePositiveInt } from "../utils/parseID.js";
+import { tryParsePositiveInt } from "../utils/parseID.js";
+import { sanitizeUser, sanitizeUsers } from "../utils/sanitize.js";
 
-const parseIdOrRespond = (rawId, res, fieldName = "nurse ID") => {
-  try {
-    return parsePositiveInt(rawId, fieldName);
-  } catch {
-    res.status(400).json({ message: `Invalid ${fieldName}` });
-    return null;
-  }
-};
+function sanitizeNurse(row) {
+  if (!row || typeof row !== "object") return null;
+  return sanitizeUser(row);
+}
+
+function sanitizeNurses(rows) {
+  if (!Array.isArray(rows)) return [];
+  return sanitizeUsers(rows);
+}
 
 export class NurseController {
-  static async createNurse(req, res) {
+  static async getAllNurses(req, res) {
     try {
-      const { user_id, first_name, last_name, phone_number, availability } =
-        req.body;
-
-      const userId = parseIdOrRespond(user_id, res, "user_id");
-      if (!userId) return;
-
-      const linkedUser = await UserModel.findById(userId);
-      if (!linkedUser) {
-        return res.status(404).json({ message: "Referenced user not found" });
-      }
-
-      const existingNurse = await NurseModel.findByUserId(userId);
-      if (existingNurse) {
-        return res
-          .status(409)
-          .json({ message: "Nurse profile already exists for this user" });
-      }
-
-      const nurse = await NurseModel.createNurse(
-        userId,
-        first_name,
-        last_name,
-        phone_number,
-        availability ?? "available",
-      );
-
-      return res.status(201).json({
-        message: "Nurse profile created successfully",
-        nurse,
-      });
+      const nurses = await NurseModel.findAll();
+      return res.status(200).json({ nurses: sanitizeNurses(nurses) });
     } catch (error) {
-      if (error.code === "ER_DUP_ENTRY") {
-        return res
-          .status(409)
-          .json({ message: "Duplicate nurse record conflict" });
-      }
-      if (error.code === "ER_NO_REFERENCED_ROW_2") {
-        return res.status(400).json({ message: "Invalid user_id reference" });
-      }
-      if (
-        error.message?.startsWith("Valid ") ||
-        error.message?.startsWith("Invalid availability_status")
-      ) {
-        return res.status(400).json({ message: error.message });
-      }
-      console.error("Error creating nurse:", error);
+      console.error("Error fetching nurses:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
 
   static async getNurseById(req, res) {
     try {
-      const nurseId = parseIdOrRespond(req.params.id, res, "nurse ID");
-      if (!nurseId) return;
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid nurse ID" });
+      }
 
-      const nurse = await NurseModel.findById(nurseId);
+      const nurse = await NurseModel.findById(id);
       if (!nurse) {
         return res.status(404).json({ message: "Nurse not found" });
       }
 
-      return res.status(200).json({ nurse });
+      return res.status(200).json({ nurse: sanitizeNurse(nurse) });
     } catch (error) {
       console.error("Error fetching nurse by ID:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -83,107 +44,102 @@ export class NurseController {
 
   static async getNurseByUserId(req, res) {
     try {
-      const userId = parseIdOrRespond(req.params.userId, res, "user ID");
-      if (!userId) return;
+      const userId = tryParsePositiveInt(req.params.userId);
+      if (!userId) {
+        return res.status(400).json({ message: "Invalid user ID" });
+      }
 
       const nurse = await NurseModel.findByUserId(userId);
       if (!nurse) {
-        return res.status(404).json({ message: "Nurse profile not found" });
+        return res.status(404).json({ message: "Nurse not found" });
       }
 
-      return res.status(200).json({ nurse });
+      return res.status(200).json({ nurse: sanitizeNurse(nurse) });
     } catch (error) {
       console.error("Error fetching nurse by user ID:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
 
-  static async getNursesByAvailability(req, res) {
+  static async searchNurses(req, res) {
     try {
-      const { availability } = req.query;
-      const nurses = await NurseModel.findByAvailabilityStatus(availability);
-      return res.status(200).json({ nurses });
-    } catch (error) {
-      if (error.message?.startsWith("Invalid availability_status")) {
-        return res.status(400).json({ message: error.message });
+      const { first_name, last_name, phone_number, availability_status } =
+        req.query;
+
+      if (typeof phone_number === "string" && phone_number.trim()) {
+        const nurse = await NurseModel.findByPhoneNumber(phone_number.trim());
+        return res
+          .status(200)
+          .json({ nurses: nurse ? sanitizeNurses([nurse]) : [] });
       }
-      console.error("Error fetching nurses by availability:", error);
+
+      if (
+        typeof availability_status === "string" &&
+        availability_status.trim()
+      ) {
+        const nurses = await NurseModel.findByAvailabilityStatus(
+          availability_status.trim(),
+        );
+        return res.status(200).json({ nurses: sanitizeNurses(nurses) });
+      }
+
+      if (typeof first_name === "string" && first_name.trim()) {
+        const nurses = await NurseModel.findByFirstName(first_name.trim());
+        return res.status(200).json({ nurses: sanitizeNurses(nurses) });
+      }
+
+      if (typeof last_name === "string" && last_name.trim()) {
+        const nurses = await NurseModel.findByLastName(last_name.trim());
+        return res.status(200).json({ nurses: sanitizeNurses(nurses) });
+      }
+
+      const nurses = await NurseModel.findAll();
+      return res.status(200).json({ nurses: sanitizeNurses(nurses) });
+    } catch (error) {
+      console.error("Error searching nurses:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
 
   static async updateNurse(req, res) {
     try {
-      const nurseId = parseIdOrRespond(req.params.id, res, "nurse ID");
-      if (!nurseId) return;
-
-      const existing = await NurseModel.findById(nurseId);
-      if (!existing) {
-        return res.status(404).json({ message: "Nurse not found" });
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid nurse ID" });
       }
 
-      const { first_name, last_name, phone_number, availability } = req.body;
-      let updated = existing;
+      const { first_name, last_name, phone_number, availability_status } =
+        req.body;
+      const fields = {};
 
-      if (first_name !== undefined) {
-        updated = await NurseModel.updateFirstName(nurseId, first_name);
-      }
-      if (last_name !== undefined) {
-        updated = await NurseModel.updateLastName(nurseId, last_name);
-      }
-      if (phone_number !== undefined) {
-        updated = await NurseModel.updatePhoneNumber(nurseId, phone_number);
-      }
-      if (availability !== undefined) {
-        updated = await NurseModel.updateAvailabilityStatus(
-          nurseId,
-          availability,
-        );
+      if (first_name !== undefined) fields.first_name = first_name;
+      if (last_name !== undefined) fields.last_name = last_name;
+      if (phone_number !== undefined) fields.phone_number = phone_number;
+      if (availability_status !== undefined) {
+        fields.availability_status = availability_status;
       }
 
+      if (Object.keys(fields).length === 0) {
+        return res.status(400).json({
+          message:
+            "At least one field (first_name, last_name, phone_number, availability_status) is required to update",
+        });
+      }
+
+      const updated = await NurseModel.updateFields(id, fields);
       if (!updated) {
         return res.status(404).json({ message: "Nurse not found" });
       }
 
       return res.status(200).json({
-        message: "Nurse profile updated successfully",
-        nurse: updated,
+        message: "Nurse updated successfully",
+        nurse: sanitizeNurse(updated),
       });
     } catch (error) {
-      if (
-        error.message?.startsWith("Valid ") ||
-        error.message?.startsWith("Invalid availability_status")
-      ) {
-        return res.status(400).json({ message: error.message });
+      if (error.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({ message: "Phone number already in use" });
       }
       console.error("Error updating nurse:", error);
-      return res.status(500).json({ message: "Internal server error" });
-    }
-  }
-
-  static async updateNurseAvailability(req, res) {
-    try {
-      const nurseId = parseIdOrRespond(req.params.id, res, "nurse ID");
-      if (!nurseId) return;
-
-      const { availability } = req.body;
-      const updated = await NurseModel.updateAvailabilityStatus(
-        nurseId,
-        availability,
-      );
-      if (!updated) {
-        return res.status(404).json({ message: "Nurse not found" });
-      }
-
-      return res.status(200).json({
-        message: "Nurse availability updated successfully",
-        nurse: updated,
-      });
-    } catch (error) {
-      if (error.message?.startsWith("Invalid availability_status")) {
-        return res.status(400).json({ message: error.message });
-      }
-      console.error("Error updating nurse availability:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
