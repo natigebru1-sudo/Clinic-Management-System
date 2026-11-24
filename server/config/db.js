@@ -208,9 +208,8 @@ export const createTables = async () => {
 export const seedDefaults = async () => {
   const connection = await pool.getConnection();
   try {
-    const adminEmail = process.env.DEFAULT_ADMIN_EMAIL || "admin@clinic.local";
-    const adminPlainPassword =
-      process.env.DEFAULT_ADMIN_PASSWORD || "Admin123!";
+    const adminEmail = process.env.DEFAULT_ADMIN_EMAIL;
+    const adminPlainPassword = process.env.DEFAULT_ADMIN_PASSWORD;
 
     const [existingUsers] = await connection.query(
       "SELECT user_id FROM users WHERE email = ? LIMIT 1",
