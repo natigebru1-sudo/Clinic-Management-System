@@ -10,13 +10,6 @@ function normalizePositiveInt(value, label) {
   return num;
 }
 
-function normalizeNullablePositiveInt(value, label) {
-  if (value === undefined || value === null || value === "") {
-    return null;
-  }
-  return normalizePositiveInt(value, label);
-}
-
 function normalizeAppointmentDate(value) {
   let dateStr;
 
@@ -72,22 +65,51 @@ function normalizeAppointmentStatus(status = "scheduled") {
 }
 
 export class AppointmentModel {
+  static async hasDoctorConflict({
+    doctor_id,
+    appointment_date,
+    appointment_time,
+    exclude_appointment_id = null,
+  }) {
+    const doctorId = normalizePositiveInt(doctor_id, "doctor_id");
+    const normalizedDate = normalizeAppointmentDate(appointment_date);
+    const normalizedTime = normalizeAppointmentTime(appointment_time);
+
+    let query = `
+      SELECT appointment_id
+      FROM appointment
+      WHERE doctor_id = ?
+        AND appointment_date = ?
+        AND appointment_time = ?
+        AND status <> 'cancelled'
+    `;
+    const params = [doctorId, normalizedDate, normalizedTime];
+
+    if (
+      exclude_appointment_id !== null &&
+      exclude_appointment_id !== undefined
+    ) {
+      query += " AND appointment_id <> ?";
+      params.push(
+        normalizePositiveInt(exclude_appointment_id, "appointment_id"),
+      );
+    }
+
+    query += " LIMIT 1";
+
+    const [rows] = await pool.execute(query, params);
+    return rows.length > 0;
+  }
+
   static async createAppointment({
     patient_id,
     doctor_id,
-    nurse_id = null,
-    receptionist_id = null,
     appointment_date,
     appointment_time,
     status = "scheduled",
   }) {
     const patientId = normalizePositiveInt(patient_id, "patient_id");
     const doctorId = normalizePositiveInt(doctor_id, "doctor_id");
-    const nurseId = normalizeNullablePositiveInt(nurse_id, "nurse_id");
-    const receptionistId = normalizeNullablePositiveInt(
-      receptionist_id,
-      "receptionist_id",
-    );
     const normalizedDate = normalizeAppointmentDate(appointment_date);
     const normalizedTime = normalizeAppointmentTime(appointment_time);
     const normalizedStatus = normalizeAppointmentStatus(status);
