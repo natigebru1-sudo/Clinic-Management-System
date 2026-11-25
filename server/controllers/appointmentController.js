@@ -12,18 +12,39 @@ const parseIdOrRespond = (rawId, res, fieldName = "appointment ID") => {
   }
 };
 
+async function resolvePatientProfileForUser(user, res) {
+  const authUserId = user?.user_id ?? user?.id;
+  if (!authUserId) {
+    res.status(401).json({ message: "Unauthorized user context" });
+    return null;
+  }
+
+  const ownPatient = await PatientModel.findByUserId(authUserId);
+  if (!ownPatient) {
+    res.status(404).json({ message: "Patient profile not found" });
+    return null;
+  }
+
+  return ownPatient;
+}
+
 export class AppointmentController {
   static async createAppointment(req, res) {
     try {
-      const {
+      let {
         patient_id,
         doctor_id,
-        nurse_id,
-        receptionist_id,
         appointment_date,
         appointment_time,
         status,
       } = req.body;
+
+      if (req.user?.role === "patient") {
+        const ownPatient = await resolvePatientProfileForUser(req.user, res);
+        if (!ownPatient) return;
+        patient_id = ownPatient.patient_id;
+        status = "scheduled";
+      }
 
       const patient = await PatientModel.findById(patient_id);
       if (!patient) {
@@ -37,11 +58,20 @@ export class AppointmentController {
         return res.status(404).json({ message: "Referenced doctor not found" });
       }
 
+      const hasConflict = await AppointmentModel.hasDoctorConflict({
+        doctor_id,
+        appointment_date,
+        appointment_time,
+      });
+      if (hasConflict) {
+        return res.status(409).json({
+          message: "Doctor already has an appointment at this date and time",
+        });
+      }
+
       const appointment = await AppointmentModel.createAppointment({
         patient_id,
         doctor_id,
-        nurse_id,
-        receptionist_id,
         appointment_date,
         appointment_time,
         status,
@@ -89,6 +119,17 @@ export class AppointmentController {
         return res.status(404).json({ message: "Appointment not found" });
       }
 
+      if (req.user?.role === "patient") {
+        const ownPatient = await resolvePatientProfileForUser(req.user, res);
+        if (!ownPatient) return;
+
+        if (Number(appointment.patient_id) !== Number(ownPatient.patient_id)) {
+          return res.status(403).json({
+            message: "Forbidden: cannot access another patient's appointment",
+          });
+        }
+      }
+
       return res.status(200).json({ appointment });
     } catch (error) {
       console.error("Error fetching appointment by ID:", error);
@@ -98,13 +139,17 @@ export class AppointmentController {
 
   static async filterAppointments(req, res) {
     try {
-      const { patient_id, doctor_id, nurse_id, appointment_date, status } =
-        req.query;
+      let { patient_id, doctor_id, appointment_date, status } = req.query;
+
+      if (req.user?.role === "patient") {
+        const ownPatient = await resolvePatientProfileForUser(req.user, res);
+        if (!ownPatient) return;
+        patient_id = ownPatient.patient_id;
+      }
 
       const appointments = await AppointmentModel.findByFilters({
         patient_id,
         doctor_id,
-        nurse_id,
         appointment_date,
         status,
       });
@@ -132,12 +177,48 @@ export class AppointmentController {
       );
       if (!appointmentId) return;
 
+      const existing = await AppointmentModel.findById(appointmentId);
+      if (!existing) {
+        return res.status(404).json({ message: "Appointment not found" });
+      }
+
+      const nextDoctorId =
+        req.body.doctor_id !== undefined
+          ? req.body.doctor_id
+          : existing.doctor_id;
+      const nextDate =
+        req.body.appointment_date !== undefined
+          ? req.body.appointment_date
+          : existing.appointment_date;
+      const nextTime =
+        req.body.appointment_time !== undefined
+          ? req.body.appointment_time
+          : existing.appointment_time;
+
       if (req.body.doctor_id !== undefined) {
         const doctor = await DoctorModel.findById(req.body.doctor_id);
         if (!doctor) {
           return res
             .status(404)
             .json({ message: "Referenced doctor not found" });
+        }
+      }
+
+      if (
+        req.body.doctor_id !== undefined ||
+        req.body.appointment_date !== undefined ||
+        req.body.appointment_time !== undefined
+      ) {
+        const hasConflict = await AppointmentModel.hasDoctorConflict({
+          doctor_id: nextDoctorId,
+          appointment_date: nextDate,
+          appointment_time: nextTime,
+          exclude_appointment_id: appointmentId,
+        });
+        if (hasConflict) {
+          return res.status(409).json({
+            message: "Doctor already has an appointment at this date and time",
+          });
         }
       }
 
