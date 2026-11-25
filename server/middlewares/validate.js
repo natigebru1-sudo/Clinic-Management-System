@@ -1,6 +1,7 @@
 export const validate = (schemas = {}) => {
   return (req, res, next) => {
     const fieldErrors = {};
+    req.validated = req.validated || {};
 
     for (const key of ["body", "params", "query"]) {
       const schema = schemas[key];
@@ -15,7 +16,18 @@ export const validate = (schemas = {}) => {
           }
         }
       } else {
-        req[key] = result.data;
+        req.validated[key] = result.data;
+
+        if (key === "query") {
+          Object.defineProperty(req, "query", {
+            value: result.data,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        } else {
+          req[key] = result.data;
+        }
       }
     }
 
