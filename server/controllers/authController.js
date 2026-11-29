@@ -29,6 +29,11 @@ export class AuthController {
         return res.status(403).json({ message: "Account is inactive" });
       }
 
+      if (!process.env.JWT_SECRET) {
+        console.error("Missing JWT_SECRET environment variable");
+        return res.status(500).json({ message: "Server configuration error" });
+      }
+
       const isMatch = await bcrypt.compare(password, user.hashed_password);
       if (!isMatch) {
         return res.status(401).json({ message: "Invalid email or password" });
