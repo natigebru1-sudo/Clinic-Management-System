@@ -13,8 +13,11 @@ import billItemRoute from "./routes/billItemRoute.js";
 import billRoute from "./routes/billRoute.js";
 import doctorRoute from "./routes/doctorRoute.js";
 import medicalRoute from "./routes/medicalRecordRoute.js";
+import labOrderRoute from "./routes/labOrderRoute.js";
+import labTechnicianRoute from "./routes/labTechnicianRoute.js";
 import nurseRoute from "./routes/nurseRoute.js";
 import patientRoute from "./routes/patientRoute.js";
+import pharmacistRoute from "./routes/pharmacistRoute.js";
 import prescriptionRoute from "./routes/prescriptionRoute.js";
 import receptionistRoute from "./routes/receptionistRoute.js";
 import serviceRoute from "./routes/serviceRoute.js";
@@ -23,10 +26,15 @@ import userRoute from "./routes/userRoute.js";
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT;
+const PORT = process.env.PORT ? Number(process.env.PORT) : 5000;
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error("PORT must be an integer between 1 and 65535.");
+}
 
 const allowedOrigins = [
   "http://localhost:3000",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
   ...(process.env.CLIENT_URL
     ? process.env.CLIENT_URL.split(",").map((origin) => origin.trim())
     : []),
@@ -76,8 +84,11 @@ app.use("/api/doctors", doctorRoute);
 app.use("/api/nurses", nurseRoute);
 app.use("/api/receptionists", receptionistRoute);
 app.use("/api/patients", patientRoute);
+app.use("/api/pharmacists", pharmacistRoute);
 app.use("/api/appointments", appointmentRoute);
 app.use("/api/medical-records", medicalRoute);
+app.use("/api/lab-orders", labOrderRoute);
+app.use("/api/lab-technicians", labTechnicianRoute);
 app.use("/api/prescriptions", prescriptionRoute);
 app.use("/api/services", serviceRoute);
 app.use("/api/bills", billRoute);
