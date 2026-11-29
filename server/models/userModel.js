@@ -38,26 +38,56 @@ export class UserModel {
     phone_number,
     specialization,
     availability_status = "available",
+    licence_number,
   }) {
     const validStaffRoles = new Set([
       "admin",
       "doctor",
       "nurse",
       "receptionist",
+      "lab_technician",
+      "pharmacist",
     ]);
     if (!validStaffRoles.has(role)) {
       throw new Error("Invalid staff role");
+    }
+
+    const normalizedEmail = requireTrimmedString(email, "email").toLowerCase();
+    const normalizedDept =
+      typeof department === "string" && department.trim()
+        ? department.trim()
+        : null;
+
+    let normalizedFirstName = null;
+    let normalizedLastName = null;
+    let normalizedPhone = null;
+    let normalizedSpecialization = null;
+    let normalizedLicenceNumber = null;
+
+    if (role !== "admin") {
+      normalizedFirstName = requireTrimmedString(first_name, "first_name");
+      normalizedLastName = requireTrimmedString(last_name, "last_name");
+      normalizedPhone = requireTrimmedString(phone_number, "phone_number");
+    }
+
+    if (role === "doctor" || role === "lab_technician") {
+      normalizedSpecialization = requireTrimmedString(
+        specialization,
+        "specialization",
+      );
+    }
+
+    if (role === "pharmacist") {
+      normalizedLicenceNumber = requireTrimmedString(
+        licence_number,
+        "licence_number",
+      );
     }
 
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
 
-      const normalizedEmail = email.trim().toLowerCase();
-      const normalizedDept =
-        typeof department === "string" && department.trim()
-          ? department.trim()
-          : null;
       const hashPassword = await bcrypt.hash(hashed_password, 10);
 
       const [userResult] = await connection.execute(
@@ -75,19 +105,19 @@ export class UserModel {
            VALUES (?, ?, ?, ?, ?)`,
           [
             userId,
-            first_name.trim(),
-            last_name.trim(),
-            phone_number.trim(),
-            specialization.trim(),
+            normalizedFirstName,
+            normalizedLastName,
+            normalizedPhone,
+            normalizedSpecialization,
           ],
         );
         profile = {
           doctor_id: docResult.insertId,
           user_id: userId,
-          first_name: first_name.trim(),
-          last_name: last_name.trim(),
-          phone_number: phone_number.trim(),
-          specialization: specialization.trim(),
+          first_name: normalizedFirstName,
+          last_name: normalizedLastName,
+          phone_number: normalizedPhone,
+          specialization: normalizedSpecialization,
         };
       } else if (role === "nurse") {
         const nurseStatus =
@@ -97,32 +127,76 @@ export class UserModel {
            VALUES (?, ?, ?, ?, ?)`,
           [
             userId,
-            first_name.trim(),
-            last_name.trim(),
-            phone_number.trim(),
+            normalizedFirstName,
+            normalizedLastName,
+            normalizedPhone,
             nurseStatus,
           ],
         );
         profile = {
           nurse_id: nurseResult.insertId,
           user_id: userId,
-          first_name: first_name.trim(),
-          last_name: last_name.trim(),
-          phone_number: phone_number.trim(),
+          first_name: normalizedFirstName,
+          last_name: normalizedLastName,
+          phone_number: normalizedPhone,
           availability_status: nurseStatus,
         };
       } else if (role === "receptionist") {
         const [recResult] = await connection.execute(
           `INSERT INTO receptionist (user_id, first_name, last_name, phone_number)
            VALUES (?, ?, ?, ?)`,
-          [userId, first_name.trim(), last_name.trim(), phone_number.trim()],
+          [userId, normalizedFirstName, normalizedLastName, normalizedPhone],
         );
         profile = {
           receptionist_id: recResult.insertId,
           user_id: userId,
-          first_name: first_name.trim(),
-          last_name: last_name.trim(),
-          phone_number: phone_number.trim(),
+          first_name: normalizedFirstName,
+          last_name: normalizedLastName,
+          phone_number: normalizedPhone,
+        };
+      } else if (role === "lab_technician") {
+        const techStatus =
+          availability_status === "unavailable" ? "unavailable" : "available";
+        const [techResult] = await connection.execute(
+          `INSERT INTO lab_technician (user_id, first_name, last_name, phone_number, specialization, availability_status)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            userId,
+            normalizedFirstName,
+            normalizedLastName,
+            normalizedPhone,
+            normalizedSpecialization,
+            techStatus,
+          ],
+        );
+        profile = {
+          lab_technician_id: techResult.insertId,
+          user_id: userId,
+          first_name: normalizedFirstName,
+          last_name: normalizedLastName,
+          phone_number: normalizedPhone,
+          specialization: normalizedSpecialization,
+          availability_status: techStatus,
+        };
+      } else if (role === "pharmacist") {
+        const [pharmResult] = await connection.execute(
+          `INSERT INTO pharmacist (user_id, first_name, last_name, phone_number, licence_number)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            userId,
+            normalizedFirstName,
+            normalizedLastName,
+            normalizedPhone,
+            normalizedLicenceNumber,
+          ],
+        );
+        profile = {
+          pharmacist_id: pharmResult.insertId,
+          user_id: userId,
+          first_name: normalizedFirstName,
+          last_name: normalizedLastName,
+          phone_number: normalizedPhone,
+          licence_number: normalizedLicenceNumber,
         };
       }
 
