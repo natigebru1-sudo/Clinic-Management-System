@@ -19,6 +19,9 @@ export const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
+  // Treat unchanged UPDATEs as matched rows so model updates do not report
+  // existing records as missing when submitted values are already current.
+  flags: ["FOUND_ROWS"],
 });
 
 export const initDB = async () => {
@@ -42,7 +45,7 @@ export const createTables = async () => {
         user_id INT AUTO_INCREMENT PRIMARY KEY,
         email VARCHAR(255) NOT NULL UNIQUE,
         hashed_password VARCHAR(255) NOT NULL,
-        role ENUM('admin', 'patient', 'doctor', 'nurse', 'receptionist') NOT NULL,
+        role ENUM('admin', 'patient', 'doctor', 'nurse', 'receptionist', 'lab_technician', 'pharmacist') NOT NULL,
         department VARCHAR(255) NULL,
         is_active BOOLEAN NOT NULL DEFAULT TRUE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -56,7 +59,7 @@ export const createTables = async () => {
         user_id INT NOT NULL UNIQUE,
         first_name VARCHAR(255) NOT NULL,
         last_name VARCHAR(255) NOT NULL,
-        phone_number VARCHAR(20) NOT NULL,
+        phone_number VARCHAR(30) NOT NULL,
         specialization VARCHAR(255) NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -71,7 +74,7 @@ export const createTables = async () => {
         first_name VARCHAR(255) NOT NULL,
         last_name VARCHAR(255) NOT NULL,
         date_of_birth DATE NULL,
-        phone_number VARCHAR(20) NOT NULL,
+        phone_number VARCHAR(30) NULL,
         demographic_region VARCHAR(255) NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -85,7 +88,7 @@ export const createTables = async () => {
         user_id INT NOT NULL UNIQUE,
         first_name VARCHAR(255) NOT NULL,
         last_name VARCHAR(255) NOT NULL,
-        phone_number VARCHAR(20) NOT NULL,
+        phone_number VARCHAR(30) NOT NULL,
         availability_status ENUM('available', 'unavailable') NOT NULL DEFAULT 'available',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -99,7 +102,36 @@ export const createTables = async () => {
         user_id INT NOT NULL UNIQUE,
         first_name VARCHAR(255) NOT NULL,
         last_name VARCHAR(255) NOT NULL,
-        phone_number VARCHAR(20) NOT NULL,
+        phone_number VARCHAR(30) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+      ) ENGINE=InnoDB
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS lab_technician (
+        lab_technician_id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL UNIQUE,
+        first_name VARCHAR(255) NOT NULL,
+        last_name VARCHAR(255) NOT NULL,
+        phone_number VARCHAR(30) NOT NULL,
+        specialization VARCHAR(255) NOT NULL,
+        availability_status ENUM('available', 'unavailable') NOT NULL DEFAULT 'available',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+      ) ENGINE=InnoDB
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS pharmacist (
+        pharmacist_id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL UNIQUE,
+        first_name VARCHAR(255) NOT NULL,
+        last_name VARCHAR(255) NOT NULL,
+        phone_number VARCHAR(30) NOT NULL,
+        licence_number VARCHAR(100) NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
@@ -133,14 +165,33 @@ export const createTables = async () => {
     `);
 
     await connection.query(`
+      CREATE TABLE IF NOT EXISTS lab_order (
+        lab_order_id INT AUTO_INCREMENT PRIMARY KEY,
+        patient_id INT NOT NULL,
+        appointment_id INT NULL,
+        doctor_id INT NOT NULL,
+        lab_technician_id INT NULL,
+        test_name VARCHAR(255) NOT NULL,
+        result TEXT NULL,
+        status ENUM('pending', 'in_progress', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (patient_id) REFERENCES patient(patient_id) ON DELETE RESTRICT,
+        FOREIGN KEY (doctor_id) REFERENCES doctor(doctor_id) ON DELETE RESTRICT,
+        FOREIGN KEY (appointment_id) REFERENCES appointment(appointment_id) ON DELETE SET NULL,
+        FOREIGN KEY (lab_technician_id) REFERENCES lab_technician(lab_technician_id) ON DELETE SET NULL
+      ) ENGINE=InnoDB
+    `);
+
+    await connection.query(`
       CREATE TABLE IF NOT EXISTS medical_record (
         record_id INT AUTO_INCREMENT PRIMARY KEY,
         patient_id INT NOT NULL,
         doctor_id INT NOT NULL,
         appointment_id INT NULL,
         visit_date DATE NOT NULL,
-        diagnosis VARCHAR(255) NOT NULL,
-        treatment VARCHAR(255) NOT NULL,
+        diagnosis TEXT NOT NULL,
+        treatment TEXT NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         FOREIGN KEY (patient_id) REFERENCES patient(patient_id) ON DELETE RESTRICT,
@@ -154,14 +205,18 @@ export const createTables = async () => {
         prescription_id INT AUTO_INCREMENT PRIMARY KEY,
         patient_id INT NOT NULL,
         doctor_id INT NOT NULL,
+        pharmacist_id INT NULL,
         appointment_id INT NULL,
-        medication VARCHAR(255) NOT NULL,
+        medication_name VARCHAR(255) NOT NULL,
+        status ENUM('pending', 'dispensed', 'cancelled') NOT NULL DEFAULT 'pending',
+        dispensed_at TIMESTAMP NULL,
         dosage VARCHAR(255) NOT NULL,
-        instructions VARCHAR(255) NOT NULL,
+        instructions VARCHAR(500) NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         FOREIGN KEY (patient_id) REFERENCES patient(patient_id) ON DELETE RESTRICT,
         FOREIGN KEY (doctor_id) REFERENCES doctor(doctor_id) ON DELETE RESTRICT,
+        FOREIGN KEY (pharmacist_id) REFERENCES pharmacist(pharmacist_id) ON DELETE SET NULL,
         FOREIGN KEY (appointment_id) REFERENCES appointment(appointment_id) ON DELETE SET NULL
       ) ENGINE=InnoDB
     `);
@@ -196,6 +251,79 @@ export const createTables = async () => {
       ) ENGINE=InnoDB
     `);
 
+    // Bring databases created by earlier server versions up to the current
+    // validators and model contracts. CREATE TABLE IF NOT EXISTS alone does
+    // not update an existing schema.
+    for (const [table, definition] of [
+      ["doctor", "VARCHAR(30) NOT NULL"],
+      ["nurse", "VARCHAR(30) NOT NULL"],
+      ["receptionist", "VARCHAR(30) NOT NULL"],
+      ["lab_technician", "VARCHAR(30) NOT NULL"],
+      ["pharmacist", "VARCHAR(30) NOT NULL"],
+      ["patient", "VARCHAR(30) NULL"],
+    ]) {
+      await connection.query(
+        `ALTER TABLE ${table} MODIFY phone_number ${definition}`,
+      );
+    }
+
+    await connection.query(
+      "ALTER TABLE users MODIFY role ENUM('admin', 'patient', 'doctor', 'nurse', 'receptionist', 'lab_technician', 'pharmacist') NOT NULL",
+    );
+
+    const [prescriptionColumns] = await connection.query(
+      "SHOW COLUMNS FROM prescription",
+    );
+    const prescriptionColumnNames = new Set(
+      prescriptionColumns.map((column) => column.Field),
+    );
+    if (
+      !prescriptionColumnNames.has("medication_name") &&
+      prescriptionColumnNames.has("medication")
+    ) {
+      await connection.query(
+        "ALTER TABLE prescription CHANGE COLUMN medication medication_name VARCHAR(255) NOT NULL",
+      );
+    }
+    if (!prescriptionColumnNames.has("pharmacist_id")) {
+      await connection.query(
+        "ALTER TABLE prescription ADD COLUMN pharmacist_id INT NULL AFTER doctor_id",
+      );
+    }
+    if (!prescriptionColumnNames.has("status")) {
+      await connection.query(
+        "ALTER TABLE prescription ADD COLUMN status ENUM('pending', 'dispensed', 'cancelled') NOT NULL DEFAULT 'pending'",
+      );
+    }
+    if (!prescriptionColumnNames.has("dispensed_at")) {
+      await connection.query(
+        "ALTER TABLE prescription ADD COLUMN dispensed_at TIMESTAMP NULL",
+      );
+    }
+    const [pharmacistForeignKeys] = await connection.query(
+      `SELECT CONSTRAINT_NAME
+       FROM information_schema.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = ?
+         AND TABLE_NAME = 'prescription'
+         AND COLUMN_NAME = 'pharmacist_id'
+         AND REFERENCED_TABLE_NAME = 'pharmacist'`,
+      [DB_NAME],
+    );
+    if (pharmacistForeignKeys.length === 0) {
+      await connection.query(
+        `ALTER TABLE prescription
+         ADD CONSTRAINT fk_prescription_pharmacist
+         FOREIGN KEY (pharmacist_id) REFERENCES pharmacist(pharmacist_id)
+         ON DELETE SET NULL`,
+      );
+    }
+    await connection.query(
+      "ALTER TABLE prescription MODIFY instructions VARCHAR(500) NULL",
+    );
+    await connection.query(
+      "ALTER TABLE medical_record MODIFY diagnosis TEXT NOT NULL, MODIFY treatment TEXT NOT NULL",
+    );
+
     console.log("All database tables created or verified successfully.");
   } catch (error) {
     console.error("Error creating tables:", error);
@@ -211,9 +339,21 @@ export const seedDefaults = async () => {
     const adminEmail = process.env.DEFAULT_ADMIN_EMAIL;
     const adminPlainPassword = process.env.DEFAULT_ADMIN_PASSWORD;
 
+    if (
+      typeof adminEmail !== "string" ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim()) ||
+      typeof adminPlainPassword !== "string" ||
+      adminPlainPassword.length < 8
+    ) {
+      throw new Error(
+        "DEFAULT_ADMIN_EMAIL and a DEFAULT_ADMIN_PASSWORD of at least 8 characters are required.",
+      );
+    }
+    const normalizedAdminEmail = adminEmail.trim().toLowerCase();
+
     const [existingUsers] = await connection.query(
       "SELECT user_id FROM users WHERE email = ? LIMIT 1",
-      [adminEmail],
+      [normalizedAdminEmail],
     );
 
     if (existingUsers.length === 0) {
@@ -223,9 +363,9 @@ export const seedDefaults = async () => {
       await connection.query(
         `INSERT INTO users (email, hashed_password, role, department, is_active)
          VALUES (?, ?, 'admin', 'Administration', TRUE)`,
-        [adminEmail, hashedPassword],
+        [normalizedAdminEmail, hashedPassword],
       );
-      console.log(`Default admin user created (${adminEmail}).`);
+      console.log(`Default admin user created (${normalizedAdminEmail}).`);
     }
 
     const defaultServices = [
