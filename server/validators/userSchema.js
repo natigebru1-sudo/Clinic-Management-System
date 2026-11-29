@@ -51,11 +51,14 @@ export const createPatientSchema = z.object({
     }),
 });
 
-const staffRoleEnum = z.enum(["admin", "doctor", "nurse", "receptionist"], {
-  message: "Invalid staff role",
-});
+const staffRoleEnum = z.enum(
+  ["admin", "doctor", "nurse", "receptionist", "lab_technician", "pharmacist"],
+  {
+    message: "Invalid staff role",
+  },
+);
 
-const createStaffBodySchema = z
+export const createStaffBodySchema = z
   .object({
     email: z
       .string({ required_error: "Valid email is required" })
@@ -74,9 +77,18 @@ const createStaffBodySchema = z
     phone_number: optionalNullableString(30),
     specialization: optionalNullableString(150),
     availability_status: z.enum(["available", "unavailable"]).optional(),
+    licence_number: optionalNullableString(100),
   })
   .superRefine((data, ctx) => {
-    if (["doctor", "nurse", "receptionist"].includes(data.role)) {
+    if (
+      [
+        "doctor",
+        "nurse",
+        "receptionist",
+        "lab_technician",
+        "pharmacist",
+      ].includes(data.role)
+    ) {
       if (!data.first_name?.trim()) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -100,14 +112,29 @@ const createStaffBodySchema = z
       }
     }
 
-    if (data.role === "doctor" && !data.specialization?.trim()) {
+    if (
+      ["doctor", "lab_technician"].includes(data.role) &&
+      !data.specialization?.trim()
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "specialization is required for doctor",
+        message: `specialization is required for ${data.role}`,
         path: ["specialization"],
       });
     }
+
+    if (data.role === "pharmacist" && !data.licence_number?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "licence_number is required for pharmacist",
+        path: ["licence_number"],
+      });
+    }
   });
+
+export const createStaffSchema = {
+  body: createStaffBodySchema,
+};
 
 export function validateCreateStaffInput(payload) {
   const result = createStaffBodySchema.safeParse(payload);
