@@ -44,6 +44,8 @@ export class AppointmentController {
         if (!ownPatient) return;
         patient_id = ownPatient.patient_id;
         status = "scheduled";
+      } else if (patient_id === undefined) {
+        return res.status(400).json({ message: "patient_id is required" });
       }
 
       const patient = await PatientModel.findById(patient_id);
