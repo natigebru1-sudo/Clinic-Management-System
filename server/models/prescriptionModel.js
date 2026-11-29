@@ -9,137 +9,262 @@ function normalizePositiveInt(value, label) {
 }
 
 function normalizeNullablePositiveInt(value, label) {
-  if (value === undefined || value === null || value === "") {
+  if (value === null || value === undefined || value === "") {
     return null;
   }
   return normalizePositiveInt(value, label);
 }
 
-function normalizeRequiredString(value, label) {
+function normalizeRequiredString(value, label, maxLength = null) {
   if (typeof value !== "string" || !value.trim()) {
     throw new Error(`Valid ${label} is required`);
   }
-  return value.trim();
+  const trimmed = value.trim();
+  if (maxLength && trimmed.length > maxLength) {
+    throw new Error(`${label} must be at most ${maxLength} characters`);
+  }
+  return trimmed;
 }
 
+function normalizeNullableString(value, label, maxLength = null) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") {
+    throw new Error(`Valid ${label} is required`);
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (maxLength && trimmed.length > maxLength) {
+    throw new Error(`${label} must be at most ${maxLength} characters`);
+  }
+  return trimmed;
+}
+
+const VALID_TRANSITIONS = {
+  pending: new Set(["pending", "dispensed", "cancelled"]),
+  dispensed: new Set(["dispensed"]),
+  cancelled: new Set(["cancelled"]),
+};
+
 export class PrescriptionModel {
-  static async createPrescription({
+  static async create({
     patient_id,
-    doctor_id,
     appointment_id = null,
-    medication,
+    doctor_id,
+    pharmacist_id = null,
+    medication_name,
     dosage,
-    instructions,
+    instructions = null,
+    status = "pending",
   }) {
     const patientId = normalizePositiveInt(patient_id, "patient_id");
-    const doctorId = normalizePositiveInt(doctor_id, "doctor_id");
     const appointmentId = normalizeNullablePositiveInt(
       appointment_id,
       "appointment_id",
     );
-    const normalizedMedication = normalizeRequiredString(
-      medication,
-      "medication",
+    const doctorId = normalizePositiveInt(doctor_id, "doctor_id");
+    const pharmacistId = normalizeNullablePositiveInt(
+      pharmacist_id,
+      "pharmacist_id",
     );
-    const normalizedDosage = normalizeRequiredString(dosage, "dosage");
-    const normalizedInstructions = normalizeRequiredString(
+    const medicationName = normalizeRequiredString(
+      medication_name,
+      "medication_name",
+      255,
+    );
+    const normalizedDosage = normalizeRequiredString(dosage, "dosage", 150);
+    const normalizedInstructions = normalizeNullableString(
       instructions,
       "instructions",
+      500,
     );
 
-    const [results] = await pool.execute(
-      `INSERT INTO prescription (
+    const dispensedAt = status === "dispensed" ? new Date() : null;
+
+    const [result] = await pool.execute(
+      `
+      INSERT INTO prescription (
         patient_id,
-        doctor_id,
         appointment_id,
-        medication,
+        doctor_id,
+        pharmacist_id,
+        medication_name,
         dosage,
-        instructions
-      ) VALUES (?, ?, ?, ?, ?, ?)`,
+        instructions,
+        status,
+        dispensed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
       [
         patientId,
-        doctorId,
         appointmentId,
-        normalizedMedication,
+        doctorId,
+        pharmacistId,
+        medicationName,
         normalizedDosage,
         normalizedInstructions,
+        status,
+        dispensedAt,
       ],
     );
 
-    return this.findById(results.insertId);
+    return this.findById(result.insertId);
+  }
+
+  static async findAll() {
+    const [rows] = await pool.execute(`
+      SELECT
+        pr.prescription_id,
+        pr.patient_id,
+        pr.appointment_id,
+        pr.doctor_id,
+        pr.pharmacist_id,
+        pr.medication_name,
+        pr.dosage,
+        pr.instructions,
+        pr.status,
+        pr.dispensed_at,
+        pr.created_at,
+        pr.updated_at,
+        p.user_id AS patient_user_id,
+        p.first_name AS patient_first_name,
+        p.last_name AS patient_last_name,
+        d.first_name AS doctor_first_name,
+        d.last_name AS doctor_last_name,
+        ph.first_name AS pharmacist_first_name,
+        ph.last_name AS pharmacist_last_name
+      FROM prescription AS pr
+      INNER JOIN patient AS p ON pr.patient_id = p.patient_id
+      INNER JOIN doctor AS d ON pr.doctor_id = d.doctor_id
+      LEFT JOIN pharmacist AS ph ON pr.pharmacist_id = ph.pharmacist_id
+      ORDER BY pr.prescription_id DESC
+    `);
+    return rows;
   }
 
   static async findById(prescription_id) {
     const id = normalizePositiveInt(prescription_id, "prescription_id");
     const [rows] = await pool.execute(
-      "SELECT * FROM prescription WHERE prescription_id = ? LIMIT 1",
+      `
+      SELECT
+        pr.prescription_id,
+        pr.patient_id,
+        pr.appointment_id,
+        pr.doctor_id,
+        pr.pharmacist_id,
+        pr.medication_name,
+        pr.dosage,
+        pr.instructions,
+        pr.status,
+        pr.dispensed_at,
+        pr.created_at,
+        pr.updated_at,
+        p.user_id AS patient_user_id,
+        p.first_name AS patient_first_name,
+        p.last_name AS patient_last_name,
+        d.first_name AS doctor_first_name,
+        d.last_name AS doctor_last_name,
+        ph.first_name AS pharmacist_first_name,
+        ph.last_name AS pharmacist_last_name
+      FROM prescription AS pr
+      INNER JOIN patient AS p ON pr.patient_id = p.patient_id
+      INNER JOIN doctor AS d ON pr.doctor_id = d.doctor_id
+      LEFT JOIN pharmacist AS ph ON pr.pharmacist_id = ph.pharmacist_id
+      WHERE pr.prescription_id = ?
+      LIMIT 1
+      `,
       [id],
     );
     return rows[0] || null;
   }
 
-  static async findByFilters({ patient_id, doctor_id, appointment_id } = {}) {
-    const conditions = [];
-    const params = [];
-
-    if (patient_id !== undefined) {
-      conditions.push("patient_id = ?");
-      params.push(normalizePositiveInt(patient_id, "patient_id"));
-    }
-    if (doctor_id !== undefined) {
-      conditions.push("doctor_id = ?");
-      params.push(normalizePositiveInt(doctor_id, "doctor_id"));
-    }
-    if (appointment_id !== undefined) {
-      conditions.push("appointment_id = ?");
-      params.push(normalizePositiveInt(appointment_id, "appointment_id"));
-    }
-
-    const whereClause =
-      conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-
+  static async findByPatientId(patient_id) {
+    const patientId = normalizePositiveInt(patient_id, "patient_id");
     const [rows] = await pool.execute(
-      `SELECT * FROM prescription ${whereClause} ORDER BY created_at DESC, prescription_id DESC`,
-      params,
+      `
+      SELECT
+        pr.*,
+        p.user_id AS patient_user_id,
+        d.first_name AS doctor_first_name,
+        d.last_name AS doctor_last_name,
+        ph.first_name AS pharmacist_first_name,
+        ph.last_name AS pharmacist_last_name
+      FROM prescription AS pr
+      INNER JOIN patient AS p ON pr.patient_id = p.patient_id
+      INNER JOIN doctor AS d ON pr.doctor_id = d.doctor_id
+      LEFT JOIN pharmacist AS ph ON pr.pharmacist_id = ph.pharmacist_id
+      WHERE pr.patient_id = ?
+      ORDER BY pr.prescription_id DESC
+      `,
+      [patientId],
     );
     return rows;
   }
 
-  static async updatePrescription(prescription_id, fields) {
+  static async update(prescription_id, fields = {}) {
     const id = normalizePositiveInt(prescription_id, "prescription_id");
-    const updates = [];
-    const params = [];
+    const existing = await this.findById(id);
+    if (!existing) return null;
 
-    if (fields.appointment_id !== undefined) {
-      updates.push("appointment_id = ?");
-      params.push(
-        normalizeNullablePositiveInt(fields.appointment_id, "appointment_id"),
+    const nextStatus = fields.status ?? existing.status;
+    const allowedNext = VALID_TRANSITIONS[existing.status];
+    if (!allowedNext || !allowedNext.has(nextStatus)) {
+      throw new Error(
+        `Invalid status transition from ${existing.status} to ${nextStatus}`,
       );
     }
-    if (fields.medication !== undefined) {
-      updates.push("medication = ?");
-      params.push(normalizeRequiredString(fields.medication, "medication"));
-    }
-    if (fields.dosage !== undefined) {
-      updates.push("dosage = ?");
-      params.push(normalizeRequiredString(fields.dosage, "dosage"));
-    }
-    if (fields.instructions !== undefined) {
-      updates.push("instructions = ?");
-      params.push(normalizeRequiredString(fields.instructions, "instructions"));
-    }
 
-    if (updates.length === 0) {
-      return this.findById(id);
-    }
+    const nextMedicationName =
+      fields.medication_name !== undefined
+        ? normalizeRequiredString(
+            fields.medication_name,
+            "medication_name",
+            255,
+          )
+        : existing.medication_name;
 
-    params.push(id);
-    const [results] = await pool.execute(
-      `UPDATE prescription SET ${updates.join(", ")} WHERE prescription_id = ?`,
-      params,
+    const nextDosage =
+      fields.dosage !== undefined
+        ? normalizeRequiredString(fields.dosage, "dosage", 150)
+        : existing.dosage;
+
+    const nextInstructions =
+      fields.instructions !== undefined
+        ? normalizeNullableString(fields.instructions, "instructions", 500)
+        : existing.instructions;
+
+    const nextPharmacistId =
+      fields.pharmacist_id !== undefined
+        ? normalizeNullablePositiveInt(fields.pharmacist_id, "pharmacist_id")
+        : existing.pharmacist_id;
+
+    const nextDispensedAt =
+      nextStatus === "dispensed"
+        ? existing.dispensed_at || new Date()
+        : existing.dispensed_at;
+
+    await pool.execute(
+      `
+      UPDATE prescription
+      SET
+        pharmacist_id = ?,
+        medication_name = ?,
+        dosage = ?,
+        instructions = ?,
+        status = ?,
+        dispensed_at = ?
+      WHERE prescription_id = ?
+      `,
+      [
+        nextPharmacistId,
+        nextMedicationName,
+        nextDosage,
+        nextInstructions,
+        nextStatus,
+        nextDispensedAt,
+        id,
+      ],
     );
 
-    if (results.affectedRows === 0) return null;
     return this.findById(id);
   }
 }
