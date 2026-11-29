@@ -15,6 +15,7 @@ const parseId = (rawId) => {
 export class UserController {
   static async createPatient(req, res) {
     try {
+      const body = req.validated?.body || req.body;
       const {
         email,
         password,
@@ -26,7 +27,7 @@ export class UserController {
         date_of_birth = null,
         phone_number = null,
         demographic_region,
-      } = req.body;
+      } = body;
 
       const rawPassword = password ?? hashed_password;
 
@@ -72,7 +73,8 @@ export class UserController {
         });
       }
 
-      const validationErrors = validateCreateStaffInput(req.body);
+      const body = req.validated?.body || req.body;
+      const validationErrors = validateCreateStaffInput(body);
       if (validationErrors.length > 0) {
         return res.status(400).json({
           message: validationErrors[0],
@@ -91,7 +93,8 @@ export class UserController {
         phone_number,
         specialization,
         availability_status = "available",
-      } = req.body;
+        licence_number,
+      } = body;
 
       const existingUser = await UserModel.findByEmail(email);
       if (existingUser) {
@@ -109,6 +112,7 @@ export class UserController {
         phone_number,
         specialization,
         availability_status,
+        licence_number,
       });
 
       return res.status(201).json({
@@ -119,7 +123,10 @@ export class UserController {
       if (error.code === "ER_DUP_ENTRY") {
         return res.status(409).json({ message: "User already exists" });
       }
-      if (error.message === "Invalid staff role") {
+      if (
+        error.message === "Invalid staff role" ||
+        error.message?.includes("is required")
+      ) {
         return res.status(400).json({ message: error.message });
       }
       console.error("Error creating staff:", error);
@@ -158,7 +165,9 @@ export class UserController {
         return res.status(403).json({ message: "Forbidden" });
       }
 
-      const department = req.query.department || req.params.department;
+      const query = req.validated?.query || req.query;
+      const params = req.validated?.params || req.params;
+      const department = query?.department || params?.department;
       if (!department || typeof department !== "string" || !department.trim()) {
         return res.status(400).json({ message: "Department is required" });
       }
@@ -184,7 +193,8 @@ export class UserController {
         return res.status(403).json({ message: "Forbidden" });
       }
 
-      const { email } = req.body;
+      const body = req.validated?.body || req.body;
+      const { email } = body;
       if (!email || typeof email !== "string" || !email.trim()) {
         return res.status(400).json({ message: "A valid email is required" });
       }
@@ -221,7 +231,8 @@ export class UserController {
         return res.status(403).json({ message: "Forbidden" });
       }
 
-      const { password } = req.body;
+      const body = req.validated?.body || req.body;
+      const { password } = body;
       if (!password || typeof password !== "string" || password.length < 8) {
         return res
           .status(400)
@@ -251,7 +262,8 @@ export class UserController {
         return res.status(400).json({ message: "Invalid user ID" });
       }
 
-      const { department } = req.body;
+      const body = req.validated?.body || req.body;
+      const { department } = body;
       const updated = await UserModel.updateDepartment(
         targetUserId,
         department,
@@ -281,7 +293,8 @@ export class UserController {
         return res.status(400).json({ message: "Invalid user ID" });
       }
 
-      const { is_active } = req.body;
+      const body = req.validated?.body || req.body;
+      const { is_active } = body;
       if (typeof is_active !== "boolean") {
         return res.status(400).json({ message: "is_active must be a boolean" });
       }
