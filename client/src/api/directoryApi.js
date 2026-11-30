@@ -32,10 +32,14 @@ export const doctorsApi = createDirectoryResource("/doctors");
 export const nursesApi = createDirectoryResource("/nurses");
 export const receptionistsApi = createDirectoryResource("/receptionists");
 export const patientsApi = createDirectoryResource("/patients");
+export const labTechniciansApi = createDirectoryResource("/lab-technicians");
+export const pharmacistsApi = createDirectoryResource("/pharmacists");
 
 export const directoryApi = {
   doctors: doctorsApi,
   nurses: nursesApi,
   receptionists: receptionistsApi,
   patients: patientsApi,
+  labTechnicians: labTechniciansApi,
+  pharmacists: pharmacistsApi,
 };
