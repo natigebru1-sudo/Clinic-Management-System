@@ -1,9 +1,32 @@
 import { z } from "zod";
 
-export const positiveInt = z.coerce
-  .number({ invalid_type_error: "Must be a number" })
-  .int("Must be an integer")
-  .positive("Must be a positive integer");
+const normalizeNumericInput = (value) => {
+  if (
+    typeof value === "boolean" ||
+    value === null ||
+    (typeof value === "string" && value.trim() === "")
+  ) {
+    return Number.NaN;
+  }
+  if (
+    (typeof value === "number" || typeof value === "string") &&
+    !Number.isFinite(Number(value))
+  ) {
+    return Number.NaN;
+  }
+  return value;
+};
+
+export const positiveInt = z.preprocess(
+  normalizeNumericInput,
+  z.coerce
+    .number({ invalid_type_error: "Must be a number" })
+    .int("Must be an integer")
+    .positive("Must be a positive integer"),
+);
+
+// Keep the descriptive alias used by the clinical workflow schemas.
+export const positiveIntSchema = positiveInt;
 
 export const idParamSchema = z.object({
   id: positiveInt,
@@ -38,6 +61,9 @@ export const timeStringSchema = z
     "Time must be in HH:MM or HH:MM:SS format",
   );
 
-export const moneySchema = z.coerce
-  .number({ invalid_type_error: "Amount must be a number" })
-  .nonnegative("Amount cannot be negative");
+export const moneySchema = z.preprocess(
+  normalizeNumericInput,
+  z.coerce
+    .number({ invalid_type_error: "Amount must be a number" })
+    .nonnegative("Amount cannot be negative"),
+);
