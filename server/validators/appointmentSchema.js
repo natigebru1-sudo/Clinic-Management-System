@@ -14,10 +14,8 @@ export const appointmentStatusEnum = z.enum([
 
 export const createAppointmentSchema = {
   body: z.object({
-    patient_id: positiveInt,
+    patient_id: positiveInt.optional(),
     doctor_id: positiveInt,
-    nurse_id: positiveInt.nullable().optional(),
-    receptionist_id: positiveInt.nullable().optional(),
     appointment_date: dateStringSchema,
     appointment_time: timeStringSchema,
     status: appointmentStatusEnum.default("scheduled"),
@@ -30,7 +28,6 @@ export const filterAppointmentsSchema = {
   query: z.object({
     patient_id: positiveInt.optional(),
     doctor_id: positiveInt.optional(),
-    nurse_id: positiveInt.optional(),
     appointment_date: dateStringSchema.optional(),
     status: appointmentStatusEnum.optional(),
   }),
@@ -41,8 +38,6 @@ export const updateAppointmentSchema = {
   body: z
     .object({
       doctor_id: positiveInt.optional(),
-      nurse_id: positiveInt.nullable().optional(),
-      receptionist_id: positiveInt.nullable().optional(),
       appointment_date: dateStringSchema.optional(),
       appointment_time: timeStringSchema.optional(),
       status: appointmentStatusEnum.optional(),
