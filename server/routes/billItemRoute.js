@@ -21,7 +21,6 @@ router.post(
   BillItemController.createBillItem,
 );
 
-// Must come before /:id so "/bill/:billId" is matched cleanly
 router.get(
   "/bill/:billId",
   authorizeRoles("admin", "receptionist", "patient"),
@@ -41,6 +40,13 @@ router.patch(
   authorizeRoles("admin", "receptionist"),
   validate(updateBillItemSchema),
   BillItemController.updateBillItem,
+);
+
+router.delete(
+  "/:id",
+  authorizeRoles("admin", "receptionist"),
+  validate(getBillItemByIdSchema),
+  BillItemController.deleteBillItem,
 );
 
 export default router;
