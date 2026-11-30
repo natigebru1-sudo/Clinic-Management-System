@@ -108,6 +108,17 @@ export class NurseController {
         return res.status(400).json({ message: "Invalid nurse ID" });
       }
 
+      const existing = await NurseModel.findById(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Nurse not found" });
+      }
+      if (
+        req.user?.role === "nurse" &&
+        Number(existing.user_id) !== Number(req.user.user_id)
+      ) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
       const { first_name, last_name, phone_number, availability_status } =
         req.body;
       const fields = {};
