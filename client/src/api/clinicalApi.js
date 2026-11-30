@@ -92,6 +92,28 @@ export const servicesApi = {
   },
 };
 
+export const labOrdersApi = {
+  list(params = {}, token, signal) {
+    return http.get("/lab-orders", { params, token, signal });
+  },
+
+  search(filters = {}, token, signal) {
+    return http.get("/lab-orders/search", { params: filters, token, signal });
+  },
+
+  getById(id, token, signal) {
+    return http.get(`/lab-orders/${id}`, { token, signal });
+  },
+
+  create(orderPayload, token, signal) {
+    return http.post("/lab-orders", orderPayload, { token, signal });
+  },
+
+  update(id, updates, token, signal) {
+    return http.patch(`/lab-orders/${id}`, updates, { token, signal });
+  },
+};
+
 export const billsApi = {
   list(params = {}, token, signal) {
     return http.get("/bills", { params, token, signal });
