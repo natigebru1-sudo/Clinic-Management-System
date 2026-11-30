@@ -104,6 +104,17 @@ export class DoctorController {
         return res.status(400).json({ message: "Invalid doctor ID" });
       }
 
+      const existing = await DoctorModel.findById(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Doctor not found" });
+      }
+      if (
+        req.user?.role === "doctor" &&
+        Number(existing.user_id) !== Number(req.user.user_id)
+      ) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
       const { first_name, last_name, phone_number, specialization } = req.body;
       const fields = {};
 
