@@ -16,6 +16,12 @@ import ClinicalRecordsPage from "./pages/clinicalRecordsPage.jsx";
 import BillinPage from "./pages/BillinPage.jsx";
 import PatientPage from "./pages/patientPage.jsx";
 
+import SpecialistDirectoryPage from "./pages/specialistDirectoryPage.jsx";
+import LabOrdersPage from "./pages/labOrdersPage.jsx";
+import PrescriptionsPage from "./pages/prescriptionsPage.jsx";
+import LabTechnicianPage from "./pages/labTechnicianPage.jsx";
+import PharmacistPage from "./pages/pharmacistPage.jsx";
+
 export default function App() {
   return (
     <AuthProvider>
@@ -129,6 +135,78 @@ export default function App() {
                 allowedRoles={["admin", "doctor", "nurse", "receptionist"]}
               >
                 <PatientPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/lab-technicians"
+            element={
+              <ProtectedRoute
+                allowedRoles={["admin", "doctor", "lab_technician"]}
+              >
+                <SpecialistDirectoryPage resourceName="labTechnicians" />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/pharmacists"
+            element={
+              <ProtectedRoute allowedRoles={["admin", "doctor", "pharmacist"]}>
+                <SpecialistDirectoryPage resourceName="pharmacists" />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/lab-orders"
+            element={
+              <ProtectedRoute
+                allowedRoles={[
+                  "admin",
+                  "doctor",
+                  "nurse",
+                  "lab_technician",
+                  "patient",
+                ]}
+              >
+                <LabOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/lab-work"
+            element={
+              <ProtectedRoute allowedRoles={["lab_technician"]}>
+                <LabTechnicianPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/prescriptions"
+            element={
+              <ProtectedRoute
+                allowedRoles={[
+                  "admin",
+                  "doctor",
+                  "nurse",
+                  "pharmacist",
+                  "patient",
+                ]}
+              >
+                <PrescriptionsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/pharmacy-work"
+            element={
+              <ProtectedRoute allowedRoles={["pharmacist"]}>
+                <PharmacistPage />
               </ProtectedRoute>
             }
           />
