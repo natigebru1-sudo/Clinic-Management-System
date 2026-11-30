@@ -12,6 +12,15 @@ const parseIdOrRespond = (rawId, res, fieldName = "bill ID") => {
   }
 };
 
+async function resolveOwnPatientId(req, res) {
+  const patient = await PatientModel.findByUserId(req.user.user_id);
+  if (!patient) {
+    res.status(404).json({ message: "Patient profile not found" });
+    return null;
+  }
+  return patient.patient_id;
+}
+
 export class BillController {
   static async createBill(req, res) {
     try {
@@ -37,6 +46,11 @@ export class BillController {
           return res
             .status(404)
             .json({ message: "Referenced appointment not found" });
+        }
+        if (Number(appointment.patient_id) !== Number(patient_id)) {
+          return res.status(400).json({
+            message: "Appointment must belong to the billed patient",
+          });
         }
       }
 
@@ -65,7 +79,8 @@ export class BillController {
       if (
         error.message?.startsWith("Valid ") ||
         error.message?.startsWith("Invalid ") ||
-        error.message?.includes("date")
+        error.message?.includes("date") ||
+        error.message?.includes("payment_method")
       ) {
         return res.status(400).json({ message: error.message });
       }
@@ -83,6 +98,13 @@ export class BillController {
       if (!bill) {
         return res.status(404).json({ message: "Bill not found" });
       }
+      if (req.user?.role === "patient") {
+        const patientId = await resolveOwnPatientId(req, res);
+        if (patientId === null) return;
+        if (Number(bill.patient_id) !== Number(patientId)) {
+          return res.status(403).json({ message: "Forbidden" });
+        }
+      }
 
       return res.status(200).json({ bill });
     } catch (error) {
@@ -93,19 +115,27 @@ export class BillController {
 
   static async filterBills(req, res) {
     try {
-      const { patient_id, appointment_id, status } = req.query;
+      let { patient_id, appointment_id, status, payment_method, date } =
+        req.query;
+      if (req.user?.role === "patient") {
+        patient_id = await resolveOwnPatientId(req, res);
+        if (patient_id === null) return;
+      }
 
       const bills = await BillModel.findByFilters({
         patient_id,
         appointment_id,
         status,
+        payment_method,
+        date,
       });
 
       return res.status(200).json({ bills });
     } catch (error) {
       if (
         error.message?.startsWith("Valid ") ||
-        error.message?.startsWith("Invalid ")
+        error.message?.startsWith("Invalid ") ||
+        error.message?.includes("payment_method")
       ) {
         return res.status(400).json({ message: error.message });
       }
