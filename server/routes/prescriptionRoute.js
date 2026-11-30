@@ -6,7 +6,6 @@ import { validate } from "../middlewares/validate.js";
 import {
   createPrescriptionSchema,
   getPrescriptionByIdSchema,
-  filterPrescriptionsSchema,
   updatePrescriptionSchema,
 } from "../validators/prescriptionSchema.js";
 
@@ -18,28 +17,27 @@ router.post(
   "/",
   authorizeRoles("admin", "doctor"),
   validate(createPrescriptionSchema),
-  PrescriptionController.createPrescription,
+  PrescriptionController.create,
 );
 
 router.get(
   "/",
-  authorizeRoles("admin", "doctor", "nurse", "patient"),
-  validate(filterPrescriptionsSchema),
-  PrescriptionController.filterPrescriptions,
+  authorizeRoles("admin", "doctor", "nurse", "pharmacist", "patient"),
+  PrescriptionController.getAll,
 );
 
 router.get(
   "/:id",
-  authorizeRoles("admin", "doctor", "nurse", "patient"),
+  authorizeRoles("admin", "doctor", "nurse", "pharmacist", "patient"),
   validate(getPrescriptionByIdSchema),
-  PrescriptionController.getPrescriptionById,
+  PrescriptionController.getById,
 );
 
 router.patch(
   "/:id",
-  authorizeRoles("admin", "doctor"),
+  authorizeRoles("admin", "doctor", "pharmacist"),
   validate(updatePrescriptionSchema),
-  PrescriptionController.updatePrescription,
+  PrescriptionController.update,
 );
 
 export default router;
