@@ -34,6 +34,12 @@ export class PatientController {
       if (!patient) {
         return res.status(404).json({ message: "Patient not found" });
       }
+      if (
+        req.user?.role === "patient" &&
+        Number(patient.user_id) !== Number(req.user.user_id)
+      ) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
 
       return res.status(200).json({ patient: sanitizePatient(patient) });
     } catch (error) {
@@ -47,6 +53,12 @@ export class PatientController {
       const userId = tryParsePositiveInt(req.params.userId);
       if (!userId) {
         return res.status(400).json({ message: "Invalid user ID" });
+      }
+      if (
+        req.user?.role === "patient" &&
+        Number(userId) !== Number(req.user.user_id)
+      ) {
+        return res.status(403).json({ message: "Forbidden" });
       }
 
       const patient = await PatientModel.findByUserId(userId);
@@ -105,6 +117,17 @@ export class PatientController {
       const id = tryParsePositiveInt(req.params.id);
       if (!id) {
         return res.status(400).json({ message: "Invalid patient ID" });
+      }
+
+      const existing = await PatientModel.findById(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Patient not found" });
+      }
+      if (
+        req.user?.role === "patient" &&
+        Number(existing.user_id) !== Number(req.user.user_id)
+      ) {
+        return res.status(403).json({ message: "Forbidden" });
       }
 
       const {
