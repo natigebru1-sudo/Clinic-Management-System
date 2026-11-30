@@ -1,58 +1,74 @@
+import { pool } from "../config/db.js";
 import { PrescriptionModel } from "../models/prescriptionModel.js";
-import { PatientModel } from "../models/patientModel.js";
-import { DoctorModel } from "../models/doctorModel.js";
-import { AppointmentModel } from "../models/appointmentModel.js";
-import { parsePositiveInt } from "../utils/parseID.js";
+import { tryParsePositiveInt } from "../utils/parseID.js";
 
-const parseIdOrRespond = (rawId, res, fieldName = "prescription ID") => {
-  try {
-    return parsePositiveInt(rawId, fieldName);
-  } catch {
-    res.status(400).json({ message: `Invalid ${fieldName}` });
-    return null;
-  }
-};
+async function getPatientIdForUser(userId) {
+  const [rows] = await pool.execute(
+    "SELECT patient_id FROM patient WHERE user_id = ? LIMIT 1",
+    [userId],
+  );
+  return rows[0]?.patient_id ?? null;
+}
+
+async function getDoctorIdForUser(userId) {
+  const [rows] = await pool.execute(
+    "SELECT doctor_id FROM doctor WHERE user_id = ? LIMIT 1",
+    [userId],
+  );
+  return rows[0]?.doctor_id ?? null;
+}
+
+async function getPharmacistIdForUser(userId) {
+  const [rows] = await pool.execute(
+    "SELECT pharmacist_id FROM pharmacist WHERE user_id = ? LIMIT 1",
+    [userId],
+  );
+  return rows[0]?.pharmacist_id ?? null;
+}
 
 export class PrescriptionController {
-  static async createPrescription(req, res) {
+  static async create(req, res) {
     try {
-      const {
-        patient_id,
-        doctor_id,
-        appointment_id,
-        medication,
-        dosage,
-        instructions,
-      } = req.body;
+      const body = req.validated?.body || req.body;
+      let doctorId = body.doctor_id;
 
-      const patient = await PatientModel.findById(patient_id);
-      if (!patient) {
-        return res
-          .status(404)
-          .json({ message: "Referenced patient not found" });
+      if (req.user?.role === "doctor") {
+        doctorId = await getDoctorIdForUser(req.user.user_id);
+        if (!doctorId) {
+          return res.status(403).json({ message: "Doctor profile not found" });
+        }
       }
-
-      const doctor = await DoctorModel.findById(doctor_id);
-      if (!doctor) {
-        return res.status(404).json({ message: "Referenced doctor not found" });
+      if (!doctorId) {
+        return res.status(400).json({ message: "doctor_id is required" });
       }
-
-      if (appointment_id !== undefined && appointment_id !== null) {
-        const appointment = await AppointmentModel.findById(appointment_id);
+      if (body.appointment_id !== undefined && body.appointment_id !== null) {
+        const [appointments] = await pool.execute(
+          "SELECT patient_id, doctor_id FROM appointment WHERE appointment_id = ? LIMIT 1",
+          [body.appointment_id],
+        );
+        const appointment = appointments[0];
         if (!appointment) {
-          return res
-            .status(404)
-            .json({ message: "Referenced appointment not found" });
+          return res.status(404).json({ message: "Referenced appointment not found" });
+        }
+        if (
+          Number(appointment.patient_id) !== Number(body.patient_id) ||
+          Number(appointment.doctor_id) !== Number(doctorId)
+        ) {
+          return res.status(400).json({
+            message: "Appointment must belong to the selected patient and doctor",
+          });
         }
       }
 
-      const prescription = await PrescriptionModel.createPrescription({
-        patient_id,
-        doctor_id,
-        appointment_id,
-        medication,
-        dosage,
-        instructions,
+      const prescription = await PrescriptionModel.create({
+        patient_id: body.patient_id,
+        appointment_id: body.appointment_id ?? null,
+        doctor_id: doctorId,
+        pharmacist_id: body.pharmacist_id ?? null,
+        medication_name: body.medication_name,
+        dosage: body.dosage,
+        instructions: body.instructions ?? null,
+        status: body.status ?? "pending",
       });
 
       return res.status(201).json({
@@ -61,18 +77,14 @@ export class PrescriptionController {
       });
     } catch (error) {
       if (error.code === "ER_NO_REFERENCED_ROW_2") {
-        return res
-          .status(400)
-          .json({ message: "Invalid foreign key reference on prescription" });
-      }
-      if (error.code === "ER_DUP_ENTRY") {
-        return res
-          .status(409)
-          .json({ message: "Duplicate prescription record conflict" });
+        return res.status(400).json({
+          message:
+            "Referenced patient, appointment, doctor, or pharmacist does not exist",
+        });
       }
       if (
-        error.message?.startsWith("Valid ") ||
-        error.message?.startsWith("Invalid ")
+        error.message?.includes("required") ||
+        error.message?.includes("Valid")
       ) {
         return res.status(400).json({ message: error.message });
       }
@@ -81,80 +93,81 @@ export class PrescriptionController {
     }
   }
 
-  static async getPrescriptionById(req, res) {
+  static async getAll(req, res) {
     try {
-      const prescriptionId = parseIdOrRespond(
-        req.params.id,
-        res,
-        "prescription ID",
-      );
-      if (!prescriptionId) return;
+      if (req.user?.role === "patient") {
+        const patientId = await getPatientIdForUser(req.user.user_id);
+        if (!patientId) {
+          return res.status(200).json({ prescriptions: [] });
+        }
+        const prescriptions =
+          await PrescriptionModel.findByPatientId(patientId);
+        return res.status(200).json({ prescriptions });
+      }
 
-      const prescription = await PrescriptionModel.findById(prescriptionId);
+      const prescriptions = await PrescriptionModel.findAll();
+      return res.status(200).json({ prescriptions });
+    } catch (error) {
+      console.error("Error fetching prescriptions:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
+  static async getById(req, res) {
+    try {
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid prescription ID" });
+      }
+
+      const prescription = await PrescriptionModel.findById(id);
       if (!prescription) {
         return res.status(404).json({ message: "Prescription not found" });
       }
 
-      return res.status(200).json({ prescription });
-    } catch (error) {
-      console.error("Error fetching prescription by ID:", error);
-      return res.status(500).json({ message: "Internal server error" });
-    }
-  }
-
-  static async filterPrescriptions(req, res) {
-    try {
-      const { patient_id, doctor_id, appointment_id } = req.query;
-
-      const prescriptions = await PrescriptionModel.findByFilters({
-        patient_id,
-        doctor_id,
-        appointment_id,
-      });
-
-      return res.status(200).json({ prescriptions });
-    } catch (error) {
-      if (
-        error.message?.startsWith("Valid ") ||
-        error.message?.startsWith("Invalid ")
-      ) {
-        return res.status(400).json({ message: error.message });
-      }
-      console.error("Error filtering prescriptions:", error);
-      return res.status(500).json({ message: "Internal server error" });
-    }
-  }
-
-  static async updatePrescription(req, res) {
-    try {
-      const prescriptionId = parseIdOrRespond(
-        req.params.id,
-        res,
-        "prescription ID",
-      );
-      if (!prescriptionId) return;
-
-      if (
-        req.body.appointment_id !== undefined &&
-        req.body.appointment_id !== null
-      ) {
-        const appointment = await AppointmentModel.findById(
-          req.body.appointment_id,
-        );
-        if (!appointment) {
-          return res
-            .status(404)
-            .json({ message: "Referenced appointment not found" });
+      if (req.user?.role === "patient") {
+        const patientId = await getPatientIdForUser(req.user.user_id);
+        if (prescription.patient_id !== patientId) {
+          return res.status(403).json({ message: "Forbidden" });
         }
       }
 
-      const updated = await PrescriptionModel.updatePrescription(
-        prescriptionId,
-        req.body,
-      );
-      if (!updated) {
+      return res.status(200).json({ prescription });
+    } catch (error) {
+      console.error("Error fetching prescription:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
+  static async update(req, res) {
+    try {
+      const id = tryParsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ message: "Invalid prescription ID" });
+      }
+
+      const existing = await PrescriptionModel.findById(id);
+      if (!existing) {
         return res.status(404).json({ message: "Prescription not found" });
       }
+
+      const body = req.validated?.body || req.body;
+      let pharmacistId = body.pharmacist_id;
+
+      if (req.user?.role === "pharmacist") {
+        pharmacistId = await getPharmacistIdForUser(req.user.user_id);
+        if (!pharmacistId) {
+          return res.status(403).json({ message: "Pharmacist profile not found" });
+        }
+      }
+
+      const updated = await PrescriptionModel.update(id, {
+        pharmacist_id: pharmacistId,
+        medication_name: body.medication_name,
+        dosage: body.dosage,
+        instructions: body.instructions,
+        status: body.status,
+      });
 
       return res.status(200).json({
         message: "Prescription updated successfully",
@@ -164,11 +177,12 @@ export class PrescriptionController {
       if (error.code === "ER_NO_REFERENCED_ROW_2") {
         return res
           .status(400)
-          .json({ message: "Invalid foreign key reference on prescription" });
+          .json({ message: "Referenced pharmacist does not exist" });
       }
       if (
-        error.message?.startsWith("Valid ") ||
-        error.message?.startsWith("Invalid ")
+        error.message?.includes("Invalid status transition") ||
+        error.message?.includes("required") ||
+        error.message?.includes("Valid")
       ) {
         return res.status(400).json({ message: error.message });
       }
