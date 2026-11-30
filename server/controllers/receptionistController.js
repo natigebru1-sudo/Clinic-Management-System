@@ -117,6 +117,17 @@ export class ReceptionistController {
         return res.status(400).json({ message: "Invalid receptionist ID" });
       }
 
+      const existing = await ReceptionistModel.findById(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Receptionist not found" });
+      }
+      if (
+        req.user?.role === "receptionist" &&
+        Number(existing.user_id) !== Number(req.user.user_id)
+      ) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
       const { first_name, last_name, phone_number } = req.body;
       const fields = {};
 
