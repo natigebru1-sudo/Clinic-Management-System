@@ -7,7 +7,7 @@ function createDirectoryResource(basePath) {
     },
 
     search(filters = {}, token, signal) {
-      return http.get(`${basePath}/search`, { params: filters, token, signal });
+      return http.get(basePath, { params: filters, token, signal });
     },
 
     getById(id, token, signal) {

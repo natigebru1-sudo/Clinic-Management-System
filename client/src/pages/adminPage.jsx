@@ -5,33 +5,35 @@ import AppShell from "../components/layout/appShell.jsx";
 import RecordTable from "../components/common/recordTable.jsx";
 import EditProfileModal from "../components/common/editProfileModal.jsx";
 import { servicesApi } from "../api/clinicalApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const SERVICE_COLUMNS = [
-  { key: "name", label: "Service Name" },
-  { key: "department", label: "Department" },
+  { key: "clinical_procedure", label: "Service Name" },
   {
     key: "fee",
     label: "Fee",
     render: (row) => {
-      const amount = row?.fee ?? row?.price ?? row?.cost;
+      const amount = row?.cost;
       return amount !== undefined && amount !== null
         ? `$${Number(amount).toFixed(2)}`
         : "—";
     },
   },
-  { key: "status", label: "Status", type: "badge" },
+  { key: "is_active", label: "Status", type: "badge", accessor: (row) => row?.is_active ? "active" : "inactive" },
 ];
 
 const SERVICE_FIELDS = [
-  { name: "name", label: "Service Name", type: "text", required: true },
-  { name: "department", label: "Department", type: "text" },
-  { name: "fee", label: "Fee", type: "number", required: true },
+  { name: "clinical_procedure", label: "Service Name", type: "text", required: true },
+  { name: "cost", label: "Fee", type: "number", required: true },
   {
-    name: "status",
+    name: "is_active",
     label: "Status",
     type: "select",
-    options: ["active", "inactive"],
+    options: [
+      { value: "true", label: "Active" },
+      { value: "false", label: "Inactive" },
+    ],
   },
 ];
 
@@ -56,7 +58,7 @@ export default function AdminPage() {
     setError(null);
     try {
       const res = await servicesApi.list({}, token);
-      const list = Array.isArray(res) ? res : res?.data || res?.items || [];
+      const list = extractCollection(res);
       setServices(list);
     } catch (err) {
       setError(err?.message || "Failed to load clinic services");
@@ -76,8 +78,9 @@ export default function AdminPage() {
     try {
       await servicesApi.create(
         {
-          ...newService,
-          fee: Number(newService.fee),
+          clinical_procedure: newService.name.trim(),
+          cost: Number(newService.fee),
+          is_active: newService.status === "active",
         },
         token,
       );
@@ -95,7 +98,10 @@ export default function AdminPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await servicesApi.update(id, changedPayload, token);
+      const normalized = { ...changedPayload };
+      if (normalized.is_active !== undefined) normalized.is_active = normalized.is_active === "true" || normalized.is_active === true;
+      if (normalized.cost !== undefined) normalized.cost = Number(normalized.cost);
+      await servicesApi.update(id, normalized, token);
       setEditingService(null);
       await loadServices();
     } catch (err) {
@@ -153,20 +159,6 @@ export default function AdminPage() {
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
-              Department
-            </label>
-            <input
-              type="text"
-              value={newService.department}
-              onChange={(e) =>
-                setNewService((p) => ({ ...p, department: e.target.value }))
-              }
-              placeholder="Outpatient"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
               Fee
             </label>
             <input
@@ -211,7 +203,7 @@ export default function AdminPage() {
           rows={services}
           loading={loading}
           canEdit={true}
-          onEdit={(row) => setEditingService(row)}
+          onEdit={(row) => setEditingService({ ...row, is_active: row.is_active ? "true" : "false" })}
           emptyTitle="No clinic services configured"
           emptyDescription="Add your first billable service above."
         />

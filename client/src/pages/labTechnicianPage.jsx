@@ -3,6 +3,7 @@ import { Check, FlaskConical, Play, Search } from "lucide-react";
 import AppShell from "../components/layout/appShell.jsx";
 import { labOrdersApi } from "../api/clinicalApi.js";
 import { labTechniciansApi } from "../api/directoryApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const fieldClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
@@ -24,10 +25,10 @@ export default function LabTechnicianPage() {
     setError("");
     try {
       const response = await labOrdersApi.list({}, token);
-      setOrders(response?.lab_orders || []);
+      setOrders(extractCollection(response));
       try {
         const technicians = await labTechniciansApi.list({}, token);
-        const ownProfile = (technicians?.technicians || []).find((item) => Number(item.user_id) === Number(user?.user_id));
+        const ownProfile = extractCollection(technicians).find((item) => Number(item.user_id) === Number(user?.user_id));
         setTechnicianId(ownProfile?.lab_technician_id ?? null);
       } catch { setTechnicianId(null); }
     } catch (e) {

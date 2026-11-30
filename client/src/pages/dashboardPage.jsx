@@ -24,13 +24,11 @@ import {
   medicalRecordsApi,
 } from "../api/clinicalApi.js";
 import { doctorsApi, nursesApi, patientsApi } from "../api/directoryApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 function normalizeList(res) {
-  if (Array.isArray(res)) return res;
-  if (Array.isArray(res?.data)) return res.data;
-  if (Array.isArray(res?.items)) return res.items;
-  return [];
+  return extractCollection(res);
 }
 
 const ROLE_CONFIG = {

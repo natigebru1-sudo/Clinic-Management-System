@@ -6,7 +6,7 @@ export const appointmentsApi = {
   },
 
   search(filters = {}, token, signal) {
-    return http.get("/appointments/search", { params: filters, token, signal });
+    return http.get("/appointments", { params: filters, token, signal });
   },
 
   getById(id, token, signal) {
@@ -22,7 +22,7 @@ export const appointmentsApi = {
   },
 
   updateStatus(id, status, token, signal) {
-    return http.patch(`/appointments/${id}`, { status }, { token, signal });
+    return http.patch(`/appointments/${id}/status`, { status }, { token, signal });
   },
 };
 
@@ -32,11 +32,7 @@ export const medicalRecordsApi = {
   },
 
   search(filters = {}, token, signal) {
-    return http.get("/medical-records/search", {
-      params: filters,
-      token,
-      signal,
-    });
+    return http.get("/medical-records", { params: filters, token, signal });
   },
 
   getById(id, token, signal) {
@@ -58,11 +54,7 @@ export const prescriptionsApi = {
   },
 
   search(filters = {}, token, signal) {
-    return http.get("/prescriptions/search", {
-      params: filters,
-      token,
-      signal,
-    });
+    return http.get("/prescriptions", { params: filters, token, signal });
   },
 
   create(prescriptionPayload, token, signal) {
@@ -80,7 +72,7 @@ export const servicesApi = {
   },
 
   search(filters = {}, token, signal) {
-    return http.get("/services/search", { params: filters, token, signal });
+    return http.get("/services", { params: filters, token, signal });
   },
 
   create(servicePayload, token, signal) {
@@ -98,7 +90,7 @@ export const labOrdersApi = {
   },
 
   search(filters = {}, token, signal) {
-    return http.get("/lab-orders/search", { params: filters, token, signal });
+    return http.get("/lab-orders", { params: filters, token, signal });
   },
 
   getById(id, token, signal) {
@@ -120,7 +112,7 @@ export const billsApi = {
   },
 
   search(filters = {}, token, signal) {
-    return http.get("/bills/search", { params: filters, token, signal });
+    return http.get("/bills", { params: filters, token, signal });
   },
 
   getById(id, token, signal) {
@@ -137,8 +129,8 @@ export const billsApi = {
 
   markPaid(id, paymentMethod, token, signal) {
     return http.patch(
-      `/bills/${id}`,
-      { status: "paid", payment_method: paymentMethod },
+      `/bills/${id}/payment`,
+      { status: "paid", payment_method: paymentMethod || "cash" },
       { token, signal },
     );
   },

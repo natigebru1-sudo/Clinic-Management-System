@@ -5,6 +5,7 @@ import SearchFilterBar from "../components/common/searchFilterBar.jsx";
 import RecordTable from "../components/common/recordTable.jsx";
 import EditRecordModal from "../components/common/editProfileModal.jsx";
 import { medicalRecordsApi } from "../api/clinicalApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const COLUMNS = [
@@ -21,7 +22,7 @@ const COLUMNS = [
   {
     key: "notes",
     label: "Clinical Notes",
-    accessor: (r) => r?.notes || r?.treatment_plan,
+    accessor: (r) => r?.treatment,
   },
   {
     key: "visit_date",
@@ -32,7 +33,7 @@ const COLUMNS = [
 
 const EDIT_FIELDS = [
   { name: "diagnosis", label: "Diagnosis", type: "text", required: true },
-  { name: "notes", label: "Clinical Notes", type: "text" },
+  { name: "treatment", label: "Clinical Notes", type: "text", required: true },
 ];
 
 export default function ClinicalRecordsPage() {
@@ -48,8 +49,10 @@ export default function ClinicalRecordsPage() {
   const [editingRecord, setEditingRecord] = useState(null);
   const [newRecord, setNewRecord] = useState({
     patient_id: "",
+    doctor_id: "",
+    visit_date: new Date().toISOString().slice(0, 10),
     diagnosis: "",
-    notes: "",
+    treatment: "",
   });
 
   const loadRecords = useCallback(
@@ -58,12 +61,10 @@ export default function ClinicalRecordsPage() {
       setLoading(true);
       setError(null);
       try {
-        const hasFilter = String(activeFilters?.q || "").trim() !== "";
-        const res = hasFilter
-          ? await medicalRecordsApi.search(activeFilters, token)
-          : await medicalRecordsApi.list({}, token);
-        const list = Array.isArray(res) ? res : res?.data || res?.items || [];
-        setRecords(list);
+        const list = extractCollection(await medicalRecordsApi.list({}, token));
+        const query = String(activeFilters?.q || "").trim().toLowerCase();
+        setRecords(list.filter((row) => !query ||
+          `${row.diagnosis || ""} ${row.treatment || ""} ${row.patient_first_name || ""} ${row.patient_last_name || ""} ${row.patient_id}`.toLowerCase().includes(query)));
       } catch (err) {
         setError(err?.message || "Failed to load medical records");
       } finally {
@@ -82,8 +83,12 @@ export default function ClinicalRecordsPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await medicalRecordsApi.create(newRecord, token);
-      setNewRecord({ patient_id: "", diagnosis: "", notes: "" });
+      await medicalRecordsApi.create({
+        ...newRecord,
+        patient_id: Number(newRecord.patient_id),
+        doctor_id: Number(newRecord.doctor_id),
+      }, token);
+      setNewRecord({ patient_id: "", doctor_id: "", visit_date: new Date().toISOString().slice(0, 10), diagnosis: "", treatment: "" });
       await loadRecords(filters);
     } catch (err) {
       setError(err?.message || "Failed to create medical record");
@@ -93,7 +98,7 @@ export default function ClinicalRecordsPage() {
   }
 
   async function handleUpdate(row, formValues) {
-    const id = row?.id ?? row?.record_id;
+    const id = row?.id ?? row?.record_id ?? row?.medical_record_id;
     setSubmitting(true);
     setError(null);
     try {
@@ -139,6 +144,18 @@ export default function ClinicalRecordsPage() {
               />
             </div>
             <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Doctor ID</label>
+              <input type="number" min="1" required value={newRecord.doctor_id}
+                onChange={(e) => setNewRecord((p) => ({ ...p, doctor_id: e.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Visit Date</label>
+              <input type="date" required value={newRecord.visit_date}
+                onChange={(e) => setNewRecord((p) => ({ ...p, visit_date: e.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Diagnosis
               </label>
@@ -155,13 +172,13 @@ export default function ClinicalRecordsPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
-                Clinical Notes
+                Treatment
               </label>
               <input
                 type="text"
-                value={newRecord.notes}
+                value={newRecord.treatment}
                 onChange={(e) =>
-                  setNewRecord((p) => ({ ...p, notes: e.target.value }))
+                  setNewRecord((p) => ({ ...p, treatment: e.target.value }))
                 }
                 placeholder="Notes or instructions"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"

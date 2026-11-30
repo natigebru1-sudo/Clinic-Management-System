@@ -5,6 +5,7 @@ import SearchFilterBar from "../components/common/searchFilterBar.jsx";
 import RecordTable from "../components/common/recordTable.jsx";
 import EditProfileModal from "../components/common/editProfileModal.jsx";
 import { labOrdersApi } from "../api/clinicalApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const statuses = ["pending", "in_progress", "completed", "cancelled"];
@@ -40,7 +41,7 @@ export default function LabOrdersPage() {
     setError(null);
     try {
       const response = await labOrdersApi.list({}, token);
-      const list = response?.lab_orders || [];
+      const list = extractCollection(response);
       const q = filters.q.trim().toLowerCase();
       setOrders(list.filter((row) => {
         const statusMatch = !filters.status || row.status === filters.status;

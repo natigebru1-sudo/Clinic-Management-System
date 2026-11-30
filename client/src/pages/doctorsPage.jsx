@@ -10,7 +10,7 @@ const COLUMNS = [
   {
     key: "full_name",
     label: "Doctor Name",
-    accessor: (r) => r?.full_name || r?.name,
+    accessor: (r) => [r?.first_name, r?.last_name].filter(Boolean).join(" "),
   },
   {
     key: "specialization",
@@ -18,36 +18,27 @@ const COLUMNS = [
     accessor: (r) => r?.specialization || r?.department,
   },
   { key: "email", label: "Email" },
-  { key: "phone", label: "Phone" },
+  { key: "phone_number", label: "Phone" },
   {
-    key: "status",
-    label: "Status",
+    key: "is_active",
+    label: "Account",
     type: "badge",
-    accessor: (r) => r?.status || "active",
+    accessor: (r) => r?.is_active ? "active" : "inactive",
   },
 ];
 
 const FILTER_FIELDS = [
   {
-    name: "status",
-    label: "Status",
-    options: [
-      { value: "active", label: "Active" },
-      { value: "inactive", label: "Inactive" },
-    ],
+    name: "specialization",
+    label: "Specialization",
   },
 ];
 
 const EDIT_FIELDS = [
-  { name: "full_name", label: "Full Name", type: "text", required: true },
+  { name: "first_name", label: "First Name", type: "text", required: true },
+  { name: "last_name", label: "Last Name", type: "text", required: true },
   { name: "specialization", label: "Specialization", type: "text" },
-  { name: "phone", label: "Phone", type: "tel" },
-  {
-    name: "status",
-    label: "Status",
-    type: "select",
-    options: ["active", "inactive"],
-  },
+  { name: "phone_number", label: "Phone", type: "tel" },
 ];
 
 export default function DoctorsPage() {

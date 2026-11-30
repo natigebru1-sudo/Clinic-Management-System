@@ -3,6 +3,7 @@ import { Check, Pill, Search } from "lucide-react";
 import AppShell from "../components/layout/appShell.jsx";
 import { prescriptionsApi } from "../api/clinicalApi.js";
 import { pharmacistsApi } from "../api/directoryApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100";
@@ -23,10 +24,10 @@ export default function PharmacistPage() {
     setError("");
     try {
       const response = await prescriptionsApi.list({}, token);
-      setPrescriptions(response?.prescriptions || []);
+      setPrescriptions(extractCollection(response));
       try {
         const directory = await pharmacistsApi.list({}, token);
-        const ownProfile = (directory?.pharmacists || []).find((item) => Number(item.user_id) === Number(user?.user_id));
+        const ownProfile = extractCollection(directory).find((item) => Number(item.user_id) === Number(user?.user_id));
         setPharmacistId(ownProfile?.pharmacist_id ?? null);
       } catch { setPharmacistId(null); }
     } catch (e) {

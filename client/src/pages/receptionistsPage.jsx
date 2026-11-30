@@ -10,41 +10,25 @@ const COLUMNS = [
   {
     key: "full_name",
     label: "Receptionist",
-    accessor: (r) => r?.full_name || r?.name,
+    accessor: (r) => [r?.first_name, r?.last_name].filter(Boolean).join(" "),
   },
   {
-    key: "desk",
-    label: "Desk / Shift",
-    accessor: (r) => r?.desk || r?.shift || r?.department,
+    key: "phone_number",
+    label: "Phone",
   },
   { key: "email", label: "Email" },
-  { key: "phone", label: "Phone" },
   {
-    key: "status",
-    label: "Status",
+    key: "is_active",
+    label: "Account",
     type: "badge",
-    accessor: (r) => r?.status || "active",
-  },
-];
-
-const FILTER_FIELDS = [
-  {
-    name: "status",
-    label: "Status",
-    options: ["active", "inactive"],
+    accessor: (r) => r?.is_active ? "active" : "inactive",
   },
 ];
 
 const EDIT_FIELDS = [
-  { name: "full_name", label: "Full Name", type: "text", required: true },
-  { name: "desk", label: "Desk / Shift", type: "text" },
-  { name: "phone", label: "Phone", type: "tel" },
-  {
-    name: "status",
-    label: "Status",
-    type: "select",
-    options: ["active", "inactive"],
-  },
+  { name: "first_name", label: "First Name", type: "text", required: true },
+  { name: "last_name", label: "Last Name", type: "text", required: true },
+  { name: "phone_number", label: "Phone", type: "tel" },
 ];
 
 export default function ReceptionistsPage() {
@@ -82,7 +66,6 @@ export default function ReceptionistsPage() {
 
         <SearchFilterBar
           values={filters}
-          fields={FILTER_FIELDS}
           searchPlaceholder="Search front-desk staff by name or email..."
           loading={loading}
           onChange={(name, value) => search({ [name]: value })}

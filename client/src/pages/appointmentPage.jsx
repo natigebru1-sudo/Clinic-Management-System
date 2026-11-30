@@ -3,8 +3,9 @@ import { Plus } from "lucide-react";
 import AppShell from "../components/layout/appShell.jsx";
 import SearchFilterBar from "../components/common/searchFilterBar.jsx";
 import RecordTable from "../components/common/recordTable.jsx";
-import EditRecordModal from "../components/common/recordTable.jsx";
+import EditRecordModal from "../components/common/editProfileModal.jsx";
 import { appointmentsApi } from "../api/clinicalApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const COLUMNS = [
@@ -51,7 +52,6 @@ const FILTER_FIELDS = [
 const EDIT_FIELDS = [
   { name: "appointment_date", label: "Date (YYYY-MM-DD)", type: "text" },
   { name: "appointment_time", label: "Time (HH:MM)", type: "text" },
-  { name: "reason", label: "Reason", type: "text" },
   {
     name: "status",
     label: "Status",
@@ -64,7 +64,6 @@ const INITIAL_FORM = {
   patient_id: "",
   doctor_id: "",
   scheduled_at: "",
-  reason: "",
 };
 
 function splitDateTimeLocal(value) {
@@ -102,14 +101,12 @@ export default function AppointmentPage() {
             ([, v]) => String(v ?? "").trim() !== "",
           ),
         );
-        const hasFilter = Object.keys(cleanedFilters).length > 0;
-        const res = hasFilter
-          ? await appointmentsApi.search(cleanedFilters, token)
-          : await appointmentsApi.list({}, token);
-        const list = Array.isArray(res)
-          ? res
-          : res?.appointments || res?.data || res?.items || [];
-        setAppointments(list);
+        const list = extractCollection(await appointmentsApi.list(
+          Object.fromEntries(Object.entries(cleanedFilters).filter(([key]) => key !== "q")), token,
+        ));
+        const query = String(cleanedFilters.q || "").toLowerCase();
+        setAppointments(list.filter((row) => !query ||
+          `${row.patient_first_name || ""} ${row.patient_last_name || ""} ${row.doctor_first_name || ""} ${row.doctor_last_name || ""} ${row.patient_id} ${row.doctor_id}`.toLowerCase().includes(query)));
       } catch (err) {
         setError(err?.message || "Failed to load appointments");
       } finally {
@@ -135,7 +132,6 @@ export default function AppointmentPage() {
         doctor_id: Number(newAppt.doctor_id),
         appointment_date,
         appointment_time,
-        ...(newAppt.reason.trim() ? { reason: newAppt.reason.trim() } : {}),
         ...(!isPatient ? { patient_id: Number(newAppt.patient_id) } : {}),
       };
 
@@ -159,7 +155,11 @@ export default function AppointmentPage() {
           ([, v]) => v !== "" && v !== undefined,
         ),
       );
-      await appointmentsApi.update(id, payload, token);
+      const { status, ...appointmentChanges } = payload;
+      if (Object.keys(appointmentChanges).length) {
+        await appointmentsApi.update(id, appointmentChanges, token);
+      }
+      if (status) await appointmentsApi.updateStatus(id, status, token);
       setEditingAppointment(null);
       await loadAppointments(filters);
     } catch (err) {

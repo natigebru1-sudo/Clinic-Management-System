@@ -1,24 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { directoryApi } from "../api/directoryApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
-
-function hasActiveFilters(filters = {}) {
-  return Object.values(filters).some((value) => {
-    if (value === undefined || value === null) return false;
-    return String(value).trim() !== "";
-  });
-}
-
-function extractItems(response) {
-  if (Array.isArray(response)) return response;
-  if (Array.isArray(response?.data)) return response.data;
-  if (Array.isArray(response?.items)) return response.items;
-  if (Array.isArray(response?.records)) return response.records;
-  return [];
-}
 
 function extractUpdatedRecord(response, fallbackId) {
   if (response && typeof response === "object") {
+    const nestedRecord = Object.values(response).find(
+      (value) => value && typeof value === "object" && !Array.isArray(value) &&
+        ("id" in value || "user_id" in value || Object.keys(value).some((key) => key.endsWith("_id"))),
+    );
+    if (nestedRecord) return nestedRecord;
     if (
       response.data &&
       typeof response.data === "object" &&
@@ -39,6 +30,8 @@ function extractUpdatedRecord(response, fallbackId) {
 function getRecordId(record) {
   return (
     record?.id ?? record?.user_id ?? record?.patient_id ?? record?.doctor_id
+      ?? record?.nurse_id ?? record?.receptionist_id ?? record?.lab_technician_id
+      ?? record?.pharmacist_id
   );
 }
 
@@ -81,13 +74,26 @@ export function useDirectory(resourceName, initialFilters = {}) {
       setError(null);
 
       try {
-        const response = hasActiveFilters(activeFilters)
-          ? await resourceApi.search(activeFilters, token, controller.signal)
-          : await resourceApi.list({}, token, controller.signal);
-
-        const items = extractItems(response);
-        setRecords(items);
-        return items;
+        const response = await resourceApi.list({}, token, controller.signal);
+        const items = extractCollection(response);
+        const query = String(activeFilters.q || "").trim().toLowerCase();
+        const status = String(activeFilters.status || "").trim().toLowerCase();
+        const filteredItems = items.filter((item) => {
+          const matchesQuery = !query || Object.values(item).some((value) =>
+            String(value ?? "").toLowerCase().includes(query),
+          );
+          const itemStatus = String(
+            item.availability_status ?? item.status ??
+              (item.is_active === undefined ? "" : item.is_active ? "active" : "inactive"),
+          ).toLowerCase();
+          const matchesOtherFilters = Object.entries(activeFilters).every(([key, value]) => {
+            if (["q", "status"].includes(key) || value === undefined || String(value).trim() === "") return true;
+            return String(item[key] ?? "").toLowerCase().includes(String(value).trim().toLowerCase());
+          });
+          return matchesQuery && (!status || itemStatus === status) && matchesOtherFilters;
+        });
+        setRecords(filteredItems);
+        return filteredItems;
       } catch (err) {
         if (err?.name === "AbortError") {
           return [];

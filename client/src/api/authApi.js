@@ -17,5 +17,5 @@ export function createStaffWithProfile(staffPayload, token, signal) {
 }
 
 export function createPatientWithProfile(patientPayload, token, signal) {
-  return http.post("/users/patient", patientPayload, { token, signal });
+  return http.post("/users/patients", patientPayload, { token, signal });
 }

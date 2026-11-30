@@ -10,40 +10,39 @@ const COLUMNS = [
   {
     key: "full_name",
     label: "Nurse Name",
-    accessor: (r) => r?.full_name || r?.name,
+    accessor: (r) => [r?.first_name, r?.last_name].filter(Boolean).join(" "),
   },
   {
-    key: "department",
-    label: "Department / Ward",
-    accessor: (r) => r?.department || r?.ward,
+    key: "availability_status",
+    label: "Availability",
   },
   { key: "email", label: "Email" },
-  { key: "phone", label: "Phone" },
+  { key: "phone_number", label: "Phone" },
   {
-    key: "status",
+    key: "availability_status",
     label: "Status",
     type: "badge",
-    accessor: (r) => r?.status || "active",
+    accessor: (r) => r?.availability_status || "available",
   },
 ];
 
 const FILTER_FIELDS = [
   {
-    name: "status",
-    label: "Status",
-    options: ["active", "inactive"],
+    name: "availability_status",
+    label: "Availability",
+    options: ["available", "unavailable"],
   },
 ];
 
 const EDIT_FIELDS = [
-  { name: "full_name", label: "Full Name", type: "text", required: true },
-  { name: "department", label: "Department / Ward", type: "text" },
-  { name: "phone", label: "Phone", type: "tel" },
+  { name: "first_name", label: "First Name", type: "text", required: true },
+  { name: "last_name", label: "Last Name", type: "text", required: true },
+  { name: "phone_number", label: "Phone", type: "tel" },
   {
-    name: "status",
-    label: "Status",
+    name: "availability_status",
+    label: "Availability",
     type: "select",
-    options: ["active", "inactive"],
+    options: ["available", "unavailable"],
   },
 ];
 

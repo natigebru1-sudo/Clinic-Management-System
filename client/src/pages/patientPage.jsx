@@ -10,66 +10,39 @@ import { useAuth } from "../context/authContext.jsx";
 
 const COLUMNS = [
   {
-    key: "full_name",
+    key: "first_name",
     label: "Patient Name",
-    accessor: (r) => r?.full_name || r?.name,
+    accessor: (r) => [r?.first_name, r?.last_name].filter(Boolean).join(" "),
   },
   { key: "email", label: "Email" },
-  { key: "phone", label: "Phone" },
-  { key: "gender", label: "Gender", accessor: (r) => r?.gender || "—" },
+  { key: "phone_number", label: "Phone" },
+  { key: "demographic_region", label: "Region" },
   {
     key: "date_of_birth",
     label: "Date of Birth",
     accessor: (r) => r?.date_of_birth || r?.dob || "—",
   },
   {
-    key: "status",
-    label: "Status",
+    key: "is_active",
+    label: "Account",
     type: "badge",
-    accessor: (r) => r?.status || "active",
+    accessor: (r) => r?.is_active ? "active" : "inactive",
   },
 ];
 
 const FILTER_FIELDS = [
   {
-    name: "gender",
-    label: "Gender",
-    options: [
-      { value: "female", label: "Female" },
-      { value: "male", label: "Male" },
-    ],
-  },
-  {
-    name: "status",
-    label: "Status",
-    options: [
-      { value: "active", label: "Active" },
-      { value: "inactive", label: "Inactive" },
-    ],
+    name: "demographic_region",
+    label: "Region",
   },
 ];
 
 const EDIT_FIELDS = [
-  { name: "full_name", label: "Full Name", type: "text", required: true },
-  { name: "phone", label: "Phone", type: "tel" },
+  { name: "first_name", label: "First Name", type: "text", required: true },
+  { name: "last_name", label: "Last Name", type: "text", required: true },
+  { name: "phone_number", label: "Phone", type: "tel" },
   { name: "date_of_birth", label: "Date of Birth", type: "date" },
-  {
-    name: "gender",
-    label: "Gender",
-    type: "select",
-    options: [
-      { value: "", label: "Unspecified" },
-      { value: "female", label: "Female" },
-      { value: "male", label: "Male" },
-    ],
-  },
-  { name: "address", label: "Address", type: "text", fullWidth: true },
-  {
-    name: "status",
-    label: "Status",
-    type: "select",
-    options: ["active", "inactive"],
-  },
+  { name: "demographic_region", label: "Region", type: "text", required: true },
 ];
 
 export default function PatientPage() {
@@ -87,7 +60,7 @@ export default function PatientPage() {
     resetFilters,
     updateRecord,
     refresh,
-  } = useDirectory("patients", { q: "", gender: "", status: "" });
+  } = useDirectory("patients", { q: "", demographic_region: "" });
 
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [registerOpen, setRegisterOpen] = useState(false);

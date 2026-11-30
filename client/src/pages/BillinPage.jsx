@@ -3,6 +3,7 @@ import AppShell from "../components/layout/appShell.jsx";
 import SearchFilterBar from "../components/common/searchFilterBar.jsx";
 import RecordTable from "../components/common/recordTable.jsx";
 import { billsApi } from "../api/clinicalApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const COLUMNS = [
@@ -36,7 +37,7 @@ const FILTER_FIELDS = [
   {
     name: "status",
     label: "Status",
-    options: ["unpaid", "partial", "paid"],
+    options: ["pending", "paid", "cancelled"],
   },
 ];
 
@@ -56,14 +57,11 @@ export default function BillinPage() {
       setLoading(true);
       setError(null);
       try {
-        const hasFilter = Object.values(activeFilters).some(
-          (v) => String(v || "").trim() !== "",
-        );
-        const res = hasFilter
-          ? await billsApi.search(activeFilters, token)
-          : await billsApi.list({}, token);
-        const list = Array.isArray(res) ? res : res?.data || res?.items || [];
-        setBills(list);
+        const status = activeFilters.status || "";
+        const list = extractCollection(await billsApi.list(status ? { status } : {}, token));
+        const query = String(activeFilters.q || "").trim().toLowerCase();
+        setBills(list.filter((row) => !query ||
+          `${row.bill_id} ${row.patient_id} ${row.patient_first_name || ""} ${row.patient_last_name || ""}`.toLowerCase().includes(query)));
       } catch (err) {
         setError(err?.message || "Failed to load billing records");
       } finally {

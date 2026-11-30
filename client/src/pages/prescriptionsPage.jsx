@@ -5,6 +5,7 @@ import SearchFilterBar from "../components/common/searchFilterBar.jsx";
 import RecordTable from "../components/common/recordTable.jsx";
 import EditProfileModal from "../components/common/editProfileModal.jsx";
 import { prescriptionsApi } from "../api/clinicalApi.js";
+import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
 const statuses = ["pending", "dispensed", "cancelled"];
@@ -39,7 +40,7 @@ export default function PrescriptionsPage() {
     setLoading(true); setError(null);
     try {
       const response = await prescriptionsApi.list({}, token);
-      const list = response?.prescriptions || [];
+      const list = extractCollection(response);
       const q = filters.q.trim().toLowerCase();
       setPrescriptions(list.filter((row) => {
         const matchesStatus = !filters.status || row.status === filters.status;

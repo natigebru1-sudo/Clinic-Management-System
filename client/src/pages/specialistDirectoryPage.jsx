@@ -70,7 +70,7 @@ export default function SpecialistDirectoryPage({ resourceName }) {
         </div>
         <SearchFilterBar
           values={filters}
-          fields={config.statusField ? [{ name: "status", label: "Availability", options: ["available", "unavailable"] }] : []}
+          fields={config.statusField ? [{ name: config.statusField, label: "Availability", options: ["available", "unavailable"] }] : []}
           searchPlaceholder={`Search ${config.title.toLowerCase()}...`}
           loading={loading}
           onChange={(name, value) => search({ [name]: value })}
