@@ -111,6 +111,9 @@ export class BillModel {
     const normalizedAmount = normalizeMoney(total_amount, "total_amount");
     const normalizedStatus = normalizeBillStatus(status);
     const normalizedPaymentMethod = normalizePaymentMethod(payment_method);
+    if (normalizedStatus === "paid" && !normalizedPaymentMethod) {
+      throw new Error("payment_method is required for a paid bill");
+    }
 
     const [results] = await pool.execute(
       `INSERT INTO bill (
@@ -188,13 +191,28 @@ export class BillModel {
     const id = normalizePositiveInt(bill_id, "bill_id");
     const normalizedStatus = normalizeBillStatus(status);
     const normalizedPaymentMethod = normalizePaymentMethod(payment_method);
+    const existing = await this.findById(id);
+    if (!existing) return null;
 
-    const [results] = await pool.execute(
+    const allowedTransitions = {
+      pending: new Set(["pending", "paid", "cancelled"]),
+      paid: new Set(["paid"]),
+      cancelled: new Set(["cancelled"]),
+    };
+    if (!allowedTransitions[existing.status]?.has(normalizedStatus)) {
+      throw new Error(
+        `Invalid status transition from ${existing.status} to ${normalizedStatus}`,
+      );
+    }
+    if (normalizedStatus === "paid" && !normalizedPaymentMethod) {
+      throw new Error("payment_method is required for a paid bill");
+    }
+
+    await pool.execute(
       "UPDATE bill SET status = ?, payment_method = ? WHERE bill_id = ?",
       [normalizedStatus, normalizedPaymentMethod, id],
     );
 
-    if (results.affectedRows === 0) return null;
     return this.findById(id);
   }
 
