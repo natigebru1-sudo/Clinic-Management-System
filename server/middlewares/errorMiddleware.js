@@ -30,12 +30,18 @@ export const errorHandler = (err, req, res, next) => {
 
   if (
     err.code === "WARN_DATA_TRUNCATED" ||
-    err.code === "ER_TRUNCATED_WRONG_VALUE_FOR_FIELD"
+    err.code === "ER_TRUNCATED_WRONG_VALUE_FOR_FIELD" ||
+    err.code === "ER_DATA_TOO_LONG" ||
+    err.code === "ER_BAD_NULL_ERROR"
   ) {
     return res.status(400).json({ message: "Invalid field value format" });
   }
 
-  const statusCode = Number.isInteger(err.statusCode) ? err.statusCode : 500;
+  const statusCode = Number.isInteger(err.statusCode)
+    ? err.statusCode
+    : Number.isInteger(err.status)
+      ? err.status
+      : 500;
   const message =
     statusCode < 500
       ? err.message
