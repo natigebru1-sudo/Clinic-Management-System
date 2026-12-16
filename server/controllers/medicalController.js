@@ -123,6 +123,12 @@ export class MedicalController {
           return res.status(403).json({ message: "Forbidden" });
         }
       }
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        if (!doctor || Number(record.doctor_id) !== Number(doctor.doctor_id)) {
+          return res.status(403).json({ message: "Forbidden: record is not assigned to this doctor" });
+        }
+      }
 
       return res.status(200).json({ medical_record: record });
     } catch (error) {
@@ -137,6 +143,11 @@ export class MedicalController {
       if (req.user?.role === "patient") {
         patient_id = await resolveOwnPatientId(req, res);
         if (patient_id === null) return;
+      }
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        if (!doctor) return res.status(403).json({ message: "Doctor profile not found" });
+        doctor_id = doctor.doctor_id;
       }
 
       const records = await MedicalRecordModel.findByFilters({

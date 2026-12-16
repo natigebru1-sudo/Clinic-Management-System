@@ -46,17 +46,31 @@ export class BillItemModel {
     const normalizedQuantity = normalizePositiveInt(quantity, "quantity");
     const normalizedUnitPrice = normalizeMoney(unit_price, "unit_price");
 
-    const [results] = await pool.execute(
-      `INSERT INTO bill_item (
-        bill_id,
-        service_id,
-        quantity,
-        unit_price
-      ) VALUES (?, ?, ?, ?)`,
-      [billId, serviceId, normalizedQuantity, normalizedUnitPrice],
-    );
-
-    return this.findById(results.insertId);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.execute(
+        "SELECT bill_id FROM bill WHERE bill_id = ? FOR UPDATE",
+        [billId],
+      );
+      const [results] = await connection.execute(
+        `INSERT INTO bill_item (bill_id, service_id, quantity, unit_price)
+         VALUES (?, ?, ?, ?)`,
+        [billId, serviceId, normalizedQuantity, normalizedUnitPrice],
+      );
+      await this.refreshBillTotal(connection, billId);
+      const [rows] = await connection.execute(
+        "SELECT * FROM bill_item WHERE bill_item_id = ? LIMIT 1",
+        [results.insertId],
+      );
+      await connection.commit();
+      return attachLineTotal(rows[0] || null);
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 
   static async findById(bill_item_id) {
@@ -86,31 +100,85 @@ export class BillItemModel {
       updates.push("quantity = ?");
       params.push(normalizePositiveInt(fields.quantity, "quantity"));
     }
-    if (fields.unit_price !== undefined) {
-      updates.push("unit_price = ?");
-      params.push(normalizeMoney(fields.unit_price, "unit_price"));
-    }
-
     if (updates.length === 0) {
       return this.findById(id);
     }
 
     params.push(id);
-    const [results] = await pool.execute(
-      `UPDATE bill_item SET ${updates.join(", ")} WHERE bill_item_id = ?`,
-      params,
-    );
-
-    if (results.affectedRows === 0) return null;
-    return this.findById(id);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [existingRows] = await connection.execute(
+        "SELECT bill_id FROM bill_item WHERE bill_item_id = ?",
+        [id],
+      );
+      if (existingRows.length === 0) {
+        await connection.rollback();
+        return null;
+      }
+      const billId = existingRows[0].bill_id;
+      await connection.execute(
+        "SELECT bill_id FROM bill WHERE bill_id = ? FOR UPDATE",
+        [billId],
+      );
+      await connection.execute(
+        `UPDATE bill_item SET ${updates.join(", ")} WHERE bill_item_id = ?`,
+        params,
+      );
+      await this.refreshBillTotal(connection, billId);
+      const [rows] = await connection.execute(
+        "SELECT * FROM bill_item WHERE bill_item_id = ? LIMIT 1",
+        [id],
+      );
+      await connection.commit();
+      return attachLineTotal(rows[0] || null);
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 
   static async deleteBillItem(bill_item_id) {
     const id = normalizePositiveInt(bill_item_id, "bill_item_id");
-    const [results] = await pool.execute(
-      "DELETE FROM bill_item WHERE bill_item_id = ?",
-      [id],
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        "SELECT bill_id FROM bill_item WHERE bill_item_id = ?",
+        [id],
+      );
+      if (rows.length === 0) {
+        await connection.rollback();
+        return false;
+      }
+      const billId = rows[0].bill_id;
+      await connection.execute(
+        "SELECT bill_id FROM bill WHERE bill_id = ? FOR UPDATE",
+        [billId],
+      );
+      await connection.execute("DELETE FROM bill_item WHERE bill_item_id = ?", [id]);
+      await this.refreshBillTotal(connection, billId);
+      await connection.commit();
+      return true;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  static async refreshBillTotal(connection, billId) {
+    await connection.execute(
+      `UPDATE bill
+       SET total_amount = (
+         SELECT COALESCE(SUM(quantity * unit_price), 0)
+         FROM bill_item WHERE bill_id = ?
+       )
+       WHERE bill_id = ?`,
+      [billId, billId],
     );
-    return results.affectedRows > 0;
   }
 }

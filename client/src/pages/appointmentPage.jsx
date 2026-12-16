@@ -64,6 +64,7 @@ const INITIAL_FORM = {
   patient_id: "",
   doctor_id: "",
   scheduled_at: "",
+  reason: "",
 };
 
 function splitDateTimeLocal(value) {
@@ -86,6 +87,7 @@ export default function AppointmentPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+  const [validationErrors, setValidationErrors] = useState({});
 
   const [editingAppointment, setEditingAppointment] = useState(null);
   const [newAppt, setNewAppt] = useState(INITIAL_FORM);
@@ -122,6 +124,21 @@ export default function AppointmentPage() {
 
   async function handleCreate(e) {
     e.preventDefault();
+    const nextValidationErrors = {};
+    if (!isPatient && !newAppt.patient_id) {
+      nextValidationErrors.patient_id = "Patient ID is required.";
+    }
+    if (!newAppt.doctor_id) {
+      nextValidationErrors.doctor_id = "Doctor ID is required.";
+    }
+    if (!newAppt.scheduled_at) {
+      nextValidationErrors.scheduled_at = "Appointment date and time are required.";
+    } else if (new Date(newAppt.scheduled_at).getTime() < Date.now()) {
+      nextValidationErrors.scheduled_at = "Appointment date and time must be in the future.";
+    }
+    setValidationErrors(nextValidationErrors);
+    if (Object.keys(nextValidationErrors).length > 0) return;
+
     setSubmitting(true);
     setError(null);
     try {
@@ -132,6 +149,7 @@ export default function AppointmentPage() {
         doctor_id: Number(newAppt.doctor_id),
         appointment_date,
         appointment_time,
+        reason: newAppt.reason.trim() || null,
         ...(!isPatient ? { patient_id: Number(newAppt.patient_id) } : {}),
       };
 
@@ -175,67 +193,85 @@ export default function AppointmentPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Appointments</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Schedule, filter, and update clinical consultation appointments.
+            {user?.role === "nurse"
+              ? "View scheduled appointments and visit status."
+              : "Schedule, filter, and update clinical consultation appointments."}
           </p>
         </div>
 
         {canCreate && (
           <form
             onSubmit={handleCreate}
+            noValidate
             className={`grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-2 ${
               isPatient ? "lg:grid-cols-4" : "lg:grid-cols-5"
             } lg:items-end`}
           >
             {!isPatient && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="appointment-patient-id" className="mb-1 block text-xs font-medium text-slate-700">
                   Patient ID
                 </label>
                 <input
+                  id="appointment-patient-id"
                   type="number"
                   min="1"
                   required
                   value={newAppt.patient_id}
-                  onChange={(e) =>
-                    setNewAppt((p) => ({ ...p, patient_id: e.target.value }))
-                  }
+                  aria-invalid={Boolean(validationErrors.patient_id)}
+                  aria-describedby={validationErrors.patient_id ? "patient-id-error" : undefined}
+                  onChange={(e) => {
+                    setNewAppt((p) => ({ ...p, patient_id: e.target.value }));
+                    setValidationErrors((p) => ({ ...p, patient_id: undefined }));
+                  }}
                   placeholder="e.g. 1"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
+                {validationErrors.patient_id && <p id="patient-id-error" role="alert" className="mt-1 text-xs text-rose-700">{validationErrors.patient_id}</p>}
               </div>
             )}
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="appointment-doctor-id" className="mb-1 block text-xs font-medium text-slate-700">
                 Doctor ID
               </label>
               <input
+                id="appointment-doctor-id"
                 type="number"
                 min="1"
                 required
                 value={newAppt.doctor_id}
-                onChange={(e) =>
-                  setNewAppt((p) => ({ ...p, doctor_id: e.target.value }))
-                }
+                aria-invalid={Boolean(validationErrors.doctor_id)}
+                aria-describedby={validationErrors.doctor_id ? "doctor-id-error" : undefined}
+                onChange={(e) => {
+                  setNewAppt((p) => ({ ...p, doctor_id: e.target.value }));
+                  setValidationErrors((p) => ({ ...p, doctor_id: undefined }));
+                }}
                 placeholder="e.g. 2"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {validationErrors.doctor_id && <p id="doctor-id-error" role="alert" className="mt-1 text-xs text-rose-700">{validationErrors.doctor_id}</p>}
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="appointment-datetime" className="mb-1 block text-xs font-medium text-slate-700">
                 Date & Time
               </label>
               <input
+                id="appointment-datetime"
                 type="datetime-local"
                 required
                 value={newAppt.scheduled_at}
-                onChange={(e) =>
+                aria-invalid={Boolean(validationErrors.scheduled_at)}
+                aria-describedby={validationErrors.scheduled_at ? "scheduled-at-error" : undefined}
+                onChange={(e) => {
                   setNewAppt((p) => ({
                     ...p,
                     scheduled_at: e.target.value,
-                  }))
-                }
+                  }));
+                  setValidationErrors((p) => ({ ...p, scheduled_at: undefined }));
+                }}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {validationErrors.scheduled_at && <p id="scheduled-at-error" role="alert" className="mt-1 text-xs text-rose-700">{validationErrors.scheduled_at}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">

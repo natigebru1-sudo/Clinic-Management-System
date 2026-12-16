@@ -62,7 +62,18 @@ export class LabOrderModel {
     return this.findById(insertResult.insertId);
   }
 
-  static async findAll() {
+  static async findAll({ doctor_id, lab_technician_id } = {}) {
+    const conditions = [];
+    const params = [];
+    if (doctor_id !== undefined) {
+      conditions.push("lo.doctor_id = ?");
+      params.push(doctor_id);
+    }
+    if (lab_technician_id !== undefined) {
+      conditions.push("lo.lab_technician_id = ?");
+      params.push(lab_technician_id);
+    }
+    const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const [rows] = await pool.execute(`
       SELECT
         lo.lab_order_id,
@@ -86,8 +97,9 @@ export class LabOrderModel {
       INNER JOIN patient AS p ON lo.patient_id = p.patient_id
       INNER JOIN doctor AS d ON lo.doctor_id = d.doctor_id
       LEFT JOIN lab_technician AS lt ON lo.lab_technician_id = lt.lab_technician_id
+      ${whereClause}
       ORDER BY lo.lab_order_id DESC
-    `);
+    `, params);
     return rows;
   }
 

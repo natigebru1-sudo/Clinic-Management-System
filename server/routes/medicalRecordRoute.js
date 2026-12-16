@@ -23,14 +23,14 @@ router.post(
 
 router.get(
   "/",
-  authorizeRoles("admin", "doctor", "nurse", "patient"),
+  authorizeRoles("admin", "doctor"),
   validate(filterMedicalRecordsSchema),
   MedicalController.filterMedicalRecords,
 );
 
 router.get(
   "/:id",
-  authorizeRoles("admin", "doctor", "nurse", "patient"),
+  authorizeRoles("admin", "doctor"),
   validate(getMedicalRecordByIdSchema),
   MedicalController.getMedicalRecordById,
 );

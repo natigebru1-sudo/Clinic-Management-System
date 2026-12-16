@@ -110,7 +110,18 @@ export class PrescriptionModel {
     return this.findById(result.insertId);
   }
 
-  static async findAll() {
+  static async findAll({ doctor_id, pharmacist_id } = {}) {
+    const conditions = [];
+    const params = [];
+    if (doctor_id !== undefined) {
+      conditions.push("pr.doctor_id = ?");
+      params.push(doctor_id);
+    }
+    if (pharmacist_id !== undefined) {
+      conditions.push("pr.pharmacist_id = ?");
+      params.push(pharmacist_id);
+    }
+    const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const [rows] = await pool.execute(`
       SELECT
         pr.prescription_id,
@@ -136,8 +147,9 @@ export class PrescriptionModel {
       INNER JOIN patient AS p ON pr.patient_id = p.patient_id
       INNER JOIN doctor AS d ON pr.doctor_id = d.doctor_id
       LEFT JOIN pharmacist AS ph ON pr.pharmacist_id = ph.pharmacist_id
+      ${whereClause}
       ORDER BY pr.prescription_id DESC
-    `);
+    `, params);
     return rows;
   }
 

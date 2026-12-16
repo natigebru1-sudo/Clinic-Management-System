@@ -1,9 +1,12 @@
 import { NavLink } from "react-router";
 import {
   Calendar,
+  ClipboardCheck,
   ClipboardList,
   FileText,
+  FlaskConical,
   LayoutDashboard,
+  Pill,
   Receipt,
   ShieldCheck,
   Stethoscope,
@@ -40,16 +43,58 @@ const NAV_ITEMS = [
     roles: ["admin"],
   },
   {
+    to: "/lab-technicians",
+    label: "Lab Technicians",
+    icon: FlaskConical,
+    roles: ["admin", "lab_technician"],
+  },
+  {
+    to: "/pharmacists",
+    label: "Pharmacists",
+    icon: Pill,
+    roles: ["admin", "pharmacist"],
+  },
+  {
     to: "/appointments",
     label: "Appointments",
     icon: Calendar,
     roles: ["admin", "doctor", "nurse", "receptionist", "patient"],
   },
   {
+    to: "/nurse-assignments",
+    label: "Nurse Assignments",
+    icon: ClipboardCheck,
+    roles: ["admin", "doctor", "nurse"],
+  },
+  {
     to: "/records",
     label: "Medical Records",
     icon: FileText,
-    roles: ["admin", "doctor", "nurse", "patient"],
+    roles: ["admin", "doctor"],
+  },
+  {
+    to: "/lab-orders",
+    label: "Lab Orders",
+    icon: FlaskConical,
+    roles: ["admin", "doctor", "nurse", "lab_technician", "patient"],
+  },
+  {
+    to: "/lab-work",
+    label: "Lab Workspace",
+    icon: FlaskConical,
+    roles: ["lab_technician"],
+  },
+  {
+    to: "/prescriptions",
+    label: "Prescriptions",
+    icon: FileText,
+    roles: ["admin", "doctor", "nurse", "pharmacist", "patient"],
+  },
+  {
+    to: "/pharmacy-work",
+    label: "Pharmacy Workspace",
+    icon: Pill,
+    roles: ["pharmacist"],
   },
   {
     to: "/billing",

@@ -66,6 +66,28 @@ export const prescriptionsApi = {
   },
 };
 
+export const nurseAssignmentsApi = {
+  list(params = {}, token, signal) {
+    return http.get("/nurse-assignments", { params, token, signal });
+  },
+
+  create(assignmentPayload, token, signal) {
+    return http.post("/nurse-assignments", assignmentPayload, { token, signal });
+  },
+
+  update(id, updates, token, signal) {
+    return http.patch(`/nurse-assignments/${id}`, updates, { token, signal });
+  },
+
+  updateStatus(id, updates, token, signal) {
+    return http.patch(`/nurse-assignments/${id}/status`, updates, { token, signal });
+  },
+
+  delete(id, token, signal) {
+    return http.delete(`/nurse-assignments/${id}`, { token, signal });
+  },
+};
+
 export const servicesApi = {
   list(params = {}, token, signal) {
     return http.get("/services", { params, token, signal });

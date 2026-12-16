@@ -8,7 +8,11 @@ test("protected routes reject missing and malformed bearer tokens", { skip: !bas
       const headers = authorization ? { authorization } : {};
       const response = await fetch(new URL("/api/patients", baseUrl), { headers });
       assert.equal(response.status, 401);
-      assert.doesNotMatch(JSON.stringify(await response.json()), /hashed_password|secret/i);
+      const payload = await response.json();
+      assert.equal(
+        payload.message,
+        authorization ? "Invalid token" : "Authentication token required",
+      );
     });
   }
 });

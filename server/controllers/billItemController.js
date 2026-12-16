@@ -13,13 +13,6 @@ const parseIdOrRespond = (rawId, res, fieldName = "bill item ID") => {
   }
 };
 
-async function recalculateBillTotal(billId) {
-  const items = await BillItemModel.findByBillId(billId);
-  const total = items.reduce((sum, item) => sum + item.line_total, 0);
-  await BillModel.updateTotalAmount(billId, Number(total.toFixed(2)));
-  return Number(total.toFixed(2));
-}
-
 async function patientCanAccessBill(req, bill, res) {
   if (req.user?.role !== "patient") return true;
   const patient = await PatientModel.findByUserId(req.user.user_id);
@@ -37,7 +30,7 @@ async function patientCanAccessBill(req, bill, res) {
 export class BillItemController {
   static async createBillItem(req, res) {
     try {
-      const { bill_id, service_id, quantity, unit_price } = req.body;
+      const { bill_id, service_id, quantity } = req.body;
 
       const bill = await BillModel.findById(bill_id);
       if (!bill) {
@@ -55,15 +48,15 @@ export class BillItemController {
         bill_id,
         service_id,
         quantity,
-        unit_price,
+        unit_price: service.cost,
       });
 
-      const billTotal = await recalculateBillTotal(bill_id);
+      const updatedBill = await BillModel.findById(bill_id);
 
       return res.status(201).json({
         message: "Bill item created successfully",
         bill_item: billItem,
-        bill_total: billTotal,
+        bill_total: Number(updatedBill.total_amount),
       });
     } catch (error) {
       if (error.code === "ER_NO_REFERENCED_ROW_2") {
@@ -138,12 +131,12 @@ export class BillItemController {
         return res.status(404).json({ message: "Bill item not found" });
       }
 
-      const billTotal = await recalculateBillTotal(updated.bill_id);
+      const updatedBill = await BillModel.findById(updated.bill_id);
 
       return res.status(200).json({
         message: "Bill item updated successfully",
         bill_item: updated,
-        bill_total: billTotal,
+        bill_total: Number(updatedBill.total_amount),
       });
     } catch (error) {
       if (
@@ -172,10 +165,10 @@ export class BillItemController {
         return res.status(404).json({ message: "Bill item not found" });
       }
 
-      const billTotal = await recalculateBillTotal(existing.bill_id);
+      const updatedBill = await BillModel.findById(existing.bill_id);
       return res.status(200).json({
         message: "Bill item deleted successfully",
-        bill_total: billTotal,
+        bill_total: Number(updatedBill.total_amount),
       });
     } catch (error) {
       console.error("Error deleting bill item:", error);

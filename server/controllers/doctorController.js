@@ -15,6 +15,11 @@ function sanitizeDoctors(rows) {
 export class DoctorController {
   static async getAllDoctors(req, res) {
     try {
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        return res.status(200).json({ doctors: sanitizeDoctors(doctor ? [doctor] : []) });
+      }
+      if (req.user?.role !== "admin") return res.status(403).json({ message: "Forbidden" });
       const doctors = await DoctorModel.findAll();
       return res.status(200).json({ doctors: sanitizeDoctors(doctors) });
     } catch (error) {
@@ -33,6 +38,9 @@ export class DoctorController {
       const doctor = await DoctorModel.findById(id);
       if (!doctor) {
         return res.status(404).json({ message: "Doctor not found" });
+      }
+      if (req.user?.role !== "admin" && Number(doctor.user_id) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
       }
 
       return res.status(200).json({ doctor: sanitizeDoctor(doctor) });
@@ -53,6 +61,9 @@ export class DoctorController {
       if (!doctor) {
         return res.status(404).json({ message: "Doctor not found" });
       }
+      if (req.user?.role !== "admin" && Number(userId) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
+      }
 
       return res.status(200).json({ doctor: sanitizeDoctor(doctor) });
     } catch (error) {
@@ -63,6 +74,11 @@ export class DoctorController {
 
   static async searchDoctors(req, res) {
     try {
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        return res.status(200).json({ doctors: sanitizeDoctors(doctor ? [doctor] : []) });
+      }
+      if (req.user?.role !== "admin") return res.status(403).json({ message: "Forbidden" });
       const { first_name, last_name, phone_number, specialization } = req.query;
 
       if (typeof phone_number === "string" && phone_number.trim()) {

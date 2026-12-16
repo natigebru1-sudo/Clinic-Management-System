@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Pencil } from "lucide-react";
 import AppShell from "../components/layout/appShell.jsx";
 import RecordTable from "../components/common/recordTable.jsx";
 import SearchFilterBar from "../components/common/searchFilterBar.jsx";
@@ -29,11 +30,14 @@ const CONFIG = {
 
 export default function SpecialistDirectoryPage({ resourceName }) {
   const config = CONFIG[resourceName];
-  const { hasRole } = useAuth();
+  const { user, hasRole } = useAuth();
   const canEdit = hasRole(config.editRoles);
+  const isOwnStaffProfile = (resourceName === "labTechnicians" && hasRole(["lab_technician"])) ||
+    (resourceName === "pharmacists" && hasRole(["pharmacist"]));
   const [selected, setSelected] = useState(null);
   const { records, loading, submitting, error, filters, search, resetFilters, updateRecord } =
     useDirectory(resourceName, { q: "", status: "" });
+  const ownProfile = records.find((record) => Number(record.user_id) === Number(user?.user_id));
 
   const columns = [
     { key: "name", label: "Name", accessor: (row) => [row.first_name, row.last_name].filter(Boolean).join(" ") },
@@ -62,31 +66,56 @@ export default function SpecialistDirectoryPage({ resourceName }) {
   }
 
   return (
-    <AppShell title={config.title}>
+    <AppShell title={isOwnStaffProfile ? "My Profile" : config.title}>
       <div className="space-y-5">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{config.title}</h1>
-          <p className="mt-1 text-sm text-slate-600">View {config.title.toLowerCase()} and update profile information.</p>
+          <h1 className="text-xl font-bold text-slate-900">{isOwnStaffProfile ? "My Profile" : config.title}</h1>
+          <p className="mt-1 text-sm text-slate-600">{isOwnStaffProfile ? `View and update your ${config.singular.toLowerCase()} profile.` : `View ${config.title.toLowerCase()} and update profile information.`}</p>
         </div>
-        <SearchFilterBar
-          values={filters}
-          fields={config.statusField ? [{ name: config.statusField, label: "Availability", options: ["available", "unavailable"] }] : []}
-          searchPlaceholder={`Search ${config.title.toLowerCase()}...`}
-          loading={loading}
-          onChange={(name, value) => search({ [name]: value })}
-          onSubmit={search}
-          onReset={resetFilters}
-        />
         {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-        <RecordTable
-          columns={columns}
-          rows={records}
-          loading={loading}
-          canEdit={canEdit}
-          onEdit={setSelected}
-          onResetFilters={resetFilters}
-          emptyTitle={`No ${config.title.toLowerCase()} found`}
-        />
+        {isOwnStaffProfile ? (
+          loading ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading your profile...</div>
+          ) : ownProfile ? (
+            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">{[ownProfile.first_name, ownProfile.last_name].filter(Boolean).join(" ")}</h2>
+                  <p className="mt-1 text-sm text-slate-500">{ownProfile.email}</p>
+                </div>
+                {canEdit && <button type="button" onClick={() => setSelected(ownProfile)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><Pencil className="h-4 w-4" />Edit profile</button>}
+              </div>
+              <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                <div><dt className="text-xs font-medium text-slate-500">Phone</dt><dd className="mt-1 text-sm text-slate-900">{ownProfile.phone_number || "—"}</dd></div>
+                <div><dt className="text-xs font-medium text-slate-500">{config.extraField.label}</dt><dd className="mt-1 text-sm text-slate-900">{ownProfile[config.extraField.name] || "—"}</dd></div>
+                {config.statusField && <div><dt className="text-xs font-medium text-slate-500">Availability</dt><dd className="mt-1 text-sm capitalize text-slate-900">{ownProfile[config.statusField] || "—"}</dd></div>}
+              </dl>
+            </section>
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Your {config.singular.toLowerCase()} profile could not be found.</div>
+          )
+        ) : (
+          <>
+            <SearchFilterBar
+              values={filters}
+              fields={config.statusField ? [{ name: config.statusField, label: "Availability", options: ["available", "unavailable"] }] : []}
+              searchPlaceholder={`Search ${config.title.toLowerCase()}...`}
+              loading={loading}
+              onChange={(name, value) => search({ [name]: value })}
+              onSubmit={search}
+              onReset={resetFilters}
+            />
+            <RecordTable
+              columns={columns}
+              rows={records}
+              loading={loading}
+              canEdit={canEdit}
+              onEdit={setSelected}
+              onResetFilters={resetFilters}
+              emptyTitle={`No ${config.title.toLowerCase()} found`}
+            />
+          </>
+        )}
         <EditProfileModal
           open={Boolean(selected)}
           title={`Edit ${config.singular}`}

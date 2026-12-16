@@ -3,7 +3,6 @@ import {
   dateStringSchema,
   idParamSchema,
   positiveInt,
-  moneySchema,
 } from "./commonSchema.js";
 
 export const billStatusEnum = z.enum(["pending", "paid", "cancelled"]);
@@ -15,7 +14,7 @@ export const createBillSchema = {
       patient_id: positiveInt,
       appointment_id: positiveInt.nullable().optional(),
       date: dateStringSchema.optional(),
-      total_amount: moneySchema.default(0),
+      total_amount: z.number().finite().min(0).optional(),
       status: billStatusEnum.default("pending"),
       payment_method: paymentMethodEnum.nullable().optional(),
     })

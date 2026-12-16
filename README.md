@@ -7,6 +7,8 @@ A clinic management application with a React/Vite client and an Express API back
 - `client/` — React single page application. See [client/README.md](client/README.md) for a file by file guide to the client.
 - `server/` — Express API, MySQL models, validation schemas, authentication, authorization, and backend tests.
 
+The application supports account and profile management, appointments, clinical records, prescriptions, laboratory orders, billing, and role based dashboards. Nurses can manage their assigned patient care tasks through the nurse assignments screen.
+
 ## Requirements
 
 - Node.js and npm.
@@ -67,13 +69,23 @@ Run these from the relevant project directory:
 | `client/` | `npm run build` | Build the production client into `client/dist/`. |
 | `client/` | `npm run preview` | Preview the production client locally. |
 | `client/` | `npm run lint` | Run ESLint over the client. |
+| `client/` | `npm test` | Run the client unit and component tests. |
+| `client/` | `npm run test:e2e` | Run browser workflows with Playwright and Chromium. |
+| `client/` | `npm run test:e2e:install` | Install the Chromium browser used by Playwright. |
 | `server/` | `npm run dev` | Start the API with Nodemon. |
 | `server/` | `npm start` | Start the API with Node.js. |
 | `server/` | `npm test` | Run the backend Node test suite. |
+| `server/` | `npm run test:unit` | Run backend unit tests. |
+| `server/` | `npm run test:api` | Start an API configured for a separate `_test` database and run the API tests. |
+
+Before running `test:api`, create the separate test database from the `server/` directory with `npm run db:test:create`. The command creates `clinic_management_test` if it does not exist, using the MySQL connection settings in `server/.env`; the configured MySQL user needs permission to create databases. It never drops or modifies an existing database. The API runner applies the schema and test seed data when it starts, overrides `DB_NAME`, refuses database names without the `_test` suffix, and uses the backend credentials from `server/.env`. Set `TEST_DB_NAME` to select another dedicated test database. Never point API tests at the clinic database.
+
+The Playwright workflow also uses the dedicated test database and starts the API and client automatically. Set `TEST_DB_NAME` if you use a different `_test` database. The default test administrator credentials are local test values and should not be used outside the test environment.
 
 ## API notes
 
 - API routes are mounted below `/api`.
+- Nurse assignments are available below `/api/nurse-patient-assignments`; access is limited by role and assignment ownership.
 - Login is `POST /api/auth/login`; the current authenticated user is `GET /api/auth/me`.
 - Protected API requests use a bearer token in the `Authorization` header.
 - The backend validates request payloads and enforces user roles and account status; client route guards are for navigation and do not replace backend authorization.
@@ -83,3 +95,7 @@ Run these from the relevant project directory:
 
 - Client implementation and its files: [client/README.md](client/README.md).
 - Backend routes, controllers, models, validators, and tests are organized in corresponding directories under `server/`.
+- Patient profiles currently require a linked login account (`patient.user_id` is required); walk-in patients without portal accounts are not supported. Patient phone numbers are optional by design.
+- Profile creation is handled with user creation in a single backend transaction, using the role to create the matching profile table row.
+- Billing keeps `bill.total_amount` as a deliberate denormalized cached total for fast bill reads. Bill item changes recalculate it in the same transaction, and each item's `unit_price` snapshots the service price at the time the item is added.
+- Database upgrades are recorded in `schema_migrations`; new schema changes should be added as versioned migrations. MySQL 8.0.16 or later is required for generated appointment slot keys and enforced CHECK constraints.

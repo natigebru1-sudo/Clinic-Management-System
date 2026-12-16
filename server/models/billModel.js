@@ -97,7 +97,7 @@ export class BillModel {
   static async createBill({
     patient_id,
     appointment_id = null,
-    date,
+    bill_date,
     total_amount = 0,
     status = "pending",
     payment_method = null,
@@ -107,7 +107,7 @@ export class BillModel {
       appointment_id,
       "appointment_id",
     );
-    const normalizedDate = normalizeBillDate(date);
+    const normalizedDate = normalizeBillDate(bill_date);
     const normalizedAmount = normalizeMoney(total_amount, "total_amount");
     const normalizedStatus = normalizeBillStatus(status);
     const normalizedPaymentMethod = normalizePaymentMethod(payment_method);
@@ -119,7 +119,7 @@ export class BillModel {
       `INSERT INTO bill (
         patient_id,
         appointment_id,
-        date,
+        bill_date,
         total_amount,
         status,
         payment_method
@@ -173,7 +173,7 @@ export class BillModel {
       params.push(normalizePaymentMethod(payment_method));
     }
     if (date !== undefined) {
-      conditions.push("date = ?");
+      conditions.push("bill_date = ?");
       params.push(normalizeBillDate(date));
     }
 
@@ -181,7 +181,7 @@ export class BillModel {
       conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [rows] = await pool.execute(
-      `SELECT * FROM bill ${whereClause} ORDER BY date DESC, bill_id DESC`,
+      `SELECT * FROM bill ${whereClause} ORDER BY bill_date DESC, bill_id DESC`,
       params,
     );
     return rows;
@@ -216,16 +216,4 @@ export class BillModel {
     return this.findById(id);
   }
 
-  static async updateTotalAmount(bill_id, total_amount) {
-    const id = normalizePositiveInt(bill_id, "bill_id");
-    const normalizedAmount = normalizeMoney(total_amount, "total_amount");
-
-    const [results] = await pool.execute(
-      "UPDATE bill SET total_amount = ? WHERE bill_id = ?",
-      [normalizedAmount, id],
-    );
-
-    if (results.affectedRows === 0) return null;
-    return this.findById(id);
-  }
 }

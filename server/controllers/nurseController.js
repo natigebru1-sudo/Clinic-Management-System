@@ -15,6 +15,11 @@ function sanitizeNurses(rows) {
 export class NurseController {
   static async getAllNurses(req, res) {
     try {
+      if (req.user?.role === "nurse") {
+        const nurse = await NurseModel.findByUserId(req.user.user_id);
+        return res.status(200).json({ nurses: sanitizeNurses(nurse ? [nurse] : []) });
+      }
+      if (req.user?.role !== "admin") return res.status(403).json({ message: "Forbidden" });
       const nurses = await NurseModel.findAll();
       return res.status(200).json({ nurses: sanitizeNurses(nurses) });
     } catch (error) {
@@ -33,6 +38,9 @@ export class NurseController {
       const nurse = await NurseModel.findById(id);
       if (!nurse) {
         return res.status(404).json({ message: "Nurse not found" });
+      }
+      if (req.user?.role !== "admin" && Number(nurse.user_id) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
       }
 
       return res.status(200).json({ nurse: sanitizeNurse(nurse) });
@@ -53,6 +61,9 @@ export class NurseController {
       if (!nurse) {
         return res.status(404).json({ message: "Nurse not found" });
       }
+      if (req.user?.role !== "admin" && Number(userId) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
+      }
 
       return res.status(200).json({ nurse: sanitizeNurse(nurse) });
     } catch (error) {
@@ -63,6 +74,11 @@ export class NurseController {
 
   static async searchNurses(req, res) {
     try {
+      if (req.user?.role === "nurse") {
+        const nurse = await NurseModel.findByUserId(req.user.user_id);
+        return res.status(200).json({ nurses: sanitizeNurses(nurse ? [nurse] : []) });
+      }
+      if (req.user?.role !== "admin") return res.status(403).json({ message: "Forbidden" });
       const { first_name, last_name, phone_number, availability_status } =
         req.query;
 

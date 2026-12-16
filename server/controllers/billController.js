@@ -27,7 +27,7 @@ export class BillController {
       const {
         patient_id,
         appointment_id,
-        date,
+        date: billDate,
         total_amount,
         status,
         payment_method,
@@ -57,7 +57,7 @@ export class BillController {
       const bill = await BillModel.createBill({
         patient_id,
         appointment_id,
-        date,
+        bill_date: billDate,
         total_amount,
         status,
         payment_method,

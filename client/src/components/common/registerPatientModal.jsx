@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { UserPlus, X } from "lucide-react";
+import { Eye, EyeOff, UserPlus, X } from "lucide-react";
 import { createPatientWithProfile } from "../../api/authApi.js";
 import { useAuth } from "../../context/authContext.jsx";
 
@@ -17,6 +17,7 @@ export default function RegisterPatientModal({ open, onClose, onSuccess }) {
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -155,15 +156,26 @@ export default function RegisterPatientModal({ open, onClose, onSuccess }) {
               >
                 Password
               </label>
-              <input
-                id="patient-password"
-                type="password"
-                required
-                minLength={8}
-                value={form.password}
-                onChange={(e) => updateField("password", e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-              />
+              <div className="relative">
+                <input
+                  id="patient-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  value={form.password}
+                  onChange={(e) => updateField("password", e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-700"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             <div>

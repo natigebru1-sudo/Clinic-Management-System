@@ -45,9 +45,9 @@ export default function LabTechnicianPage() {
     const normalizedQuery = query.trim().toLowerCase();
     return orders.filter((order) => {
       const isOpen = order.status === "pending" || order.status === "in_progress";
-      const isAvailable = !order.lab_technician_id || Number(order.lab_technician_id) === Number(technicianId);
+      const isAssignedToMe = technicianId !== null && Number(order.lab_technician_id) === Number(technicianId);
       const searchable = `${order.lab_order_id} ${order.test_name} ${order.patient_first_name || ""} ${order.patient_last_name || ""} ${order.doctor_first_name || ""} ${order.doctor_last_name || ""}`.toLowerCase();
-      return isOpen && isAvailable && (!normalizedQuery || searchable.includes(normalizedQuery));
+      return isOpen && isAssignedToMe && (!normalizedQuery || searchable.includes(normalizedQuery));
     });
   }, [orders, query, technicianId]);
 
@@ -88,7 +88,7 @@ export default function LabTechnicianPage() {
         </div>
       </header>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-lg font-semibold">Open tests</h2><p className="mt-1 text-sm text-slate-500">Unassigned tests and tests assigned to you appear here.</p></div><label className="relative block sm:w-80"><Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-400"/><input className={`${fieldClass} pl-9`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by patient, test, or ID" aria-label="Search tests"/></label></div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-lg font-semibold">Open tests</h2><p className="mt-1 text-sm text-slate-500">Tests assigned to you appear here.</p></div><label className="relative block sm:w-80"><Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-400"/><input className={`${fieldClass} pl-9`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by patient, test, or ID" aria-label="Search tests"/></label></div>
 
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}

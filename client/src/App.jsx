@@ -21,6 +21,7 @@ import LabOrdersPage from "./pages/labOrdersPage.jsx";
 import PrescriptionsPage from "./pages/prescriptionsPage.jsx";
 import LabTechnicianPage from "./pages/labTechnicianPage.jsx";
 import PharmacistPage from "./pages/pharmacistPage.jsx";
+import NurseAssignmentsPage from "./pages/NurseAssignmentsPage.jsx";
 
 export default function App() {
   return (
@@ -109,10 +110,17 @@ export default function App() {
           <Route
             path="/records"
             element={
-              <ProtectedRoute
-                allowedRoles={["admin", "doctor", "nurse", "patient"]}
-              >
+              <ProtectedRoute allowedRoles={["admin", "doctor"]}>
                 <ClinicalRecordsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/nurse-assignments"
+            element={
+              <ProtectedRoute allowedRoles={["admin", "doctor", "nurse"]}>
+                <NurseAssignmentsPage />
               </ProtectedRoute>
             }
           />
@@ -143,7 +151,7 @@ export default function App() {
             path="/lab-technicians"
             element={
               <ProtectedRoute
-                allowedRoles={["admin", "doctor", "lab_technician"]}
+                allowedRoles={["admin", "lab_technician"]}
               >
                 <SpecialistDirectoryPage resourceName="labTechnicians" />
               </ProtectedRoute>
@@ -153,7 +161,7 @@ export default function App() {
           <Route
             path="/pharmacists"
             element={
-              <ProtectedRoute allowedRoles={["admin", "doctor", "pharmacist"]}>
+              <ProtectedRoute allowedRoles={["admin", "pharmacist"]}>
                 <SpecialistDirectoryPage resourceName="pharmacists" />
               </ProtectedRoute>
             }

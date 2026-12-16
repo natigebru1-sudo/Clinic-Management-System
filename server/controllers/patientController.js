@@ -1,4 +1,5 @@
 import { PatientModel } from "../models/patientModel.js";
+import { DoctorModel } from "../models/doctorModel.js";
 import { tryParsePositiveInt } from "../utils/parseID.js";
 import { sanitizeUser, sanitizeUsers } from "../utils/sanitize.js";
 
@@ -15,7 +16,13 @@ function sanitizePatients(rows) {
 export class PatientController {
   static async getAllPatients(req, res) {
     try {
-      const patients = await PatientModel.findAll();
+      let patients;
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        patients = doctor ? await PatientModel.findByDoctorId(doctor.doctor_id) : [];
+      } else {
+        patients = await PatientModel.findAll();
+      }
       return res.status(200).json({ patients: sanitizePatients(patients) });
     } catch (error) {
       console.error("Error fetching patients:", error);
@@ -39,6 +46,15 @@ export class PatientController {
         Number(patient.user_id) !== Number(req.user.user_id)
       ) {
         return res.status(403).json({ message: "Forbidden" });
+      }
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        const assigned = doctor
+          ? (await PatientModel.findByDoctorId(doctor.doctor_id)).some(
+              (item) => Number(item.patient_id) === Number(patient.patient_id),
+            )
+          : false;
+        if (!assigned) return res.status(403).json({ message: "Forbidden: patient is not assigned to this doctor" });
       }
 
       return res.status(200).json({ patient: sanitizePatient(patient) });
@@ -65,6 +81,15 @@ export class PatientController {
       if (!patient) {
         return res.status(404).json({ message: "Patient not found" });
       }
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        const assigned = doctor
+          ? (await PatientModel.findByDoctorId(doctor.doctor_id)).some(
+              (item) => Number(item.patient_id) === Number(patient.patient_id),
+            )
+          : false;
+        if (!assigned) return res.status(403).json({ message: "Forbidden: patient is not assigned to this doctor" });
+      }
 
       return res.status(200).json({ patient: sanitizePatient(patient) });
     } catch (error) {
@@ -75,6 +100,18 @@ export class PatientController {
 
   static async searchPatients(req, res) {
     try {
+      const doctor = req.user?.role === "doctor"
+        ? await DoctorModel.findByUserId(req.user.user_id)
+        : null;
+      const restrictToDoctorPatients = async (patients) => {
+        const rows = Array.isArray(patients) ? patients : patients ? [patients] : [];
+        if (req.user?.role !== "doctor") return rows;
+        if (!doctor) return [];
+        const assignedIds = new Set(
+          (await PatientModel.findByDoctorId(doctor.doctor_id)).map((item) => Number(item.patient_id)),
+        );
+        return rows.filter((patient) => assignedIds.has(Number(patient.patient_id)));
+      };
       const { first_name, last_name, phone_number, demographic_region } =
         req.query;
 
@@ -82,30 +119,31 @@ export class PatientController {
         const patient = await PatientModel.findByPhoneNumber(
           phone_number.trim(),
         );
+        const visiblePatients = await restrictToDoctorPatients(patient);
         return res
           .status(200)
-          .json({ patients: patient ? sanitizePatients([patient]) : [] });
+          .json({ patients: sanitizePatients(visiblePatients) });
       }
 
       if (typeof demographic_region === "string" && demographic_region.trim()) {
         const patients = await PatientModel.findByDemographicRegion(
           demographic_region.trim(),
         );
-        return res.status(200).json({ patients: sanitizePatients(patients) });
+        return res.status(200).json({ patients: sanitizePatients(await restrictToDoctorPatients(patients)) });
       }
 
       if (typeof first_name === "string" && first_name.trim()) {
         const patients = await PatientModel.findByFirstName(first_name.trim());
-        return res.status(200).json({ patients: sanitizePatients(patients) });
+        return res.status(200).json({ patients: sanitizePatients(await restrictToDoctorPatients(patients)) });
       }
 
       if (typeof last_name === "string" && last_name.trim()) {
         const patients = await PatientModel.findByLastName(last_name.trim());
-        return res.status(200).json({ patients: sanitizePatients(patients) });
+        return res.status(200).json({ patients: sanitizePatients(await restrictToDoctorPatients(patients)) });
       }
 
       const patients = await PatientModel.findAll();
-      return res.status(200).json({ patients: sanitizePatients(patients) });
+      return res.status(200).json({ patients: sanitizePatients(await restrictToDoctorPatients(patients)) });
     } catch (error) {
       console.error("Error searching patients:", error);
       return res.status(500).json({ message: "Internal server error" });

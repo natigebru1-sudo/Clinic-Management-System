@@ -8,6 +8,9 @@
   "main": "app.js",
   "scripts": {
     "test": "node --test",
+    "test:unit": "node --test tests/unit-tests.test.js",
+    "test:api": "node tests/run-api-tests.js",
+    "db:test:create": "node tests/create-test-database.js",
     "start": "node app.js",
     "dev": "nodemon app.js"
   },

@@ -15,6 +15,11 @@ function sanitizeReceptionists(rows) {
 export class ReceptionistController {
   static async getAllReceptionists(req, res) {
     try {
+      if (req.user?.role === "receptionist") {
+        const receptionist = await ReceptionistModel.findByUserId(req.user.user_id);
+        return res.status(200).json({ receptionists: sanitizeReceptionists(receptionist ? [receptionist] : []) });
+      }
+      if (req.user?.role !== "admin") return res.status(403).json({ message: "Forbidden" });
       const receptionists = await ReceptionistModel.findAll();
       return res
         .status(200)
@@ -35,6 +40,9 @@ export class ReceptionistController {
       const receptionist = await ReceptionistModel.findById(id);
       if (!receptionist) {
         return res.status(404).json({ message: "Receptionist not found" });
+      }
+      if (req.user?.role !== "admin" && Number(receptionist.user_id) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
       }
 
       return res
@@ -57,6 +65,9 @@ export class ReceptionistController {
       if (!receptionist) {
         return res.status(404).json({ message: "Receptionist not found" });
       }
+      if (req.user?.role !== "admin" && Number(userId) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
+      }
 
       return res
         .status(200)
@@ -69,6 +80,11 @@ export class ReceptionistController {
 
   static async searchReceptionists(req, res) {
     try {
+      if (req.user?.role === "receptionist") {
+        const receptionist = await ReceptionistModel.findByUserId(req.user.user_id);
+        return res.status(200).json({ receptionists: sanitizeReceptionists(receptionist ? [receptionist] : []) });
+      }
+      if (req.user?.role !== "admin") return res.status(403).json({ message: "Forbidden" });
       const { first_name, last_name, phone_number } = req.query;
 
       if (typeof phone_number === "string" && phone_number.trim()) {

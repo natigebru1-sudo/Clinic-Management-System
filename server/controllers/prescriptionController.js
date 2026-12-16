@@ -105,6 +105,19 @@ export class PrescriptionController {
         return res.status(200).json({ prescriptions });
       }
 
+      if (req.user?.role === "pharmacist") {
+        const pharmacistId = await getPharmacistIdForUser(req.user.user_id);
+        if (!pharmacistId) return res.status(200).json({ prescriptions: [] });
+        const prescriptions = await PrescriptionModel.findAll({ pharmacist_id: pharmacistId });
+        return res.status(200).json({ prescriptions });
+      }
+      if (req.user?.role === "doctor") {
+        const doctorId = await getDoctorIdForUser(req.user.user_id);
+        if (!doctorId) return res.status(200).json({ prescriptions: [] });
+        const prescriptions = await PrescriptionModel.findAll({ doctor_id: doctorId });
+        return res.status(200).json({ prescriptions });
+      }
+
       const prescriptions = await PrescriptionModel.findAll();
       return res.status(200).json({ prescriptions });
     } catch (error) {
@@ -129,6 +142,18 @@ export class PrescriptionController {
         const patientId = await getPatientIdForUser(req.user.user_id);
         if (prescription.patient_id !== patientId) {
           return res.status(403).json({ message: "Forbidden" });
+        }
+      }
+      if (req.user?.role === "pharmacist") {
+        const pharmacistId = await getPharmacistIdForUser(req.user.user_id);
+        if (!pharmacistId || Number(prescription.pharmacist_id) !== Number(pharmacistId)) {
+          return res.status(403).json({ message: "Forbidden: prescription is not assigned to this pharmacist" });
+        }
+      }
+      if (req.user?.role === "doctor") {
+        const doctorId = await getDoctorIdForUser(req.user.user_id);
+        if (!doctorId || Number(prescription.doctor_id) !== Number(doctorId)) {
+          return res.status(403).json({ message: "Forbidden: prescription is not assigned to this doctor" });
         }
       }
 
@@ -158,6 +183,19 @@ export class PrescriptionController {
         pharmacistId = await getPharmacistIdForUser(req.user.user_id);
         if (!pharmacistId) {
           return res.status(403).json({ message: "Pharmacist profile not found" });
+        }
+        if (Number(existing.pharmacist_id) !== Number(pharmacistId)) {
+          return res.status(403).json({ message: "Forbidden: prescription is not assigned to this pharmacist" });
+        }
+        if (body.pharmacist_id !== undefined && Number(body.pharmacist_id) !== Number(pharmacistId)) {
+          return res.status(403).json({ message: "Pharmacists cannot reassign prescriptions" });
+        }
+        pharmacistId = existing.pharmacist_id;
+      }
+      if (req.user?.role === "doctor") {
+        const doctorId = await getDoctorIdForUser(req.user.user_id);
+        if (!doctorId || Number(existing.doctor_id) !== Number(doctorId)) {
+          return res.status(403).json({ message: "Forbidden: prescription is not assigned to this doctor" });
         }
       }
 

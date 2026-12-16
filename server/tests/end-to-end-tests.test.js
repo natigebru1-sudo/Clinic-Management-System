@@ -8,8 +8,10 @@ test("login rejects invalid credentials without issuing a token", { skip: !baseU
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "invalid-test-user@example.invalid", password: "incorrect" }),
   });
-  assert.ok(response.status === 400 || response.status === 401);
-  assert.equal((await response.json()).token, undefined);
+  assert.equal(response.status, 401);
+  const payload = await response.json();
+  assert.equal(payload.message, "Invalid email or password");
+  assert.equal(payload.token, undefined);
 });
 
 test("protected patient routes reject requests without a token", { skip: !baseUrl && "Set TEST_API_URL to a running test API" }, async () => {

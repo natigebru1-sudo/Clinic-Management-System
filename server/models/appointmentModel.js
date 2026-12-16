@@ -81,7 +81,7 @@ export class AppointmentModel {
       WHERE doctor_id = ?
         AND appointment_date = ?
         AND appointment_time = ?
-        AND status <> 'cancelled'
+        AND status = 'scheduled'
     `;
     const params = [doctorId, normalizedDate, normalizedTime];
 
@@ -106,6 +106,7 @@ export class AppointmentModel {
     doctor_id,
     appointment_date,
     appointment_time,
+    reason = null,
     status = "scheduled",
   }) {
     const patientId = normalizePositiveInt(patient_id, "patient_id");
@@ -120,9 +121,10 @@ export class AppointmentModel {
         doctor_id,
         appointment_date,
         appointment_time,
+        reason,
         status
-      ) VALUES (?, ?, ?, ?, ?)`,
-      [patientId, doctorId, normalizedDate, normalizedTime, normalizedStatus],
+      ) VALUES (?, ?, ?, ?, ?, ?)`,
+      [patientId, doctorId, normalizedDate, normalizedTime, reason, normalizedStatus],
     );
 
     return this.findById(results.insertId);
@@ -189,6 +191,10 @@ export class AppointmentModel {
     if (fields.appointment_time !== undefined) {
       updates.push("appointment_time = ?");
       params.push(normalizeAppointmentTime(fields.appointment_time));
+    }
+    if (fields.reason !== undefined) {
+      updates.push("reason = ?");
+      params.push(fields.reason);
     }
     if (fields.status !== undefined) {
       updates.push("status = ?");

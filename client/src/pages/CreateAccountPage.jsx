@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, UserPlus } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, UserPlus } from "lucide-react";
 import AppShell from "../components/layout/appShell.jsx";
 import {
   createPatientWithProfile,
@@ -13,6 +13,7 @@ export default function CreateAccountPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const [form, setForm] = useState({
     full_name: "",
@@ -21,6 +22,7 @@ export default function CreateAccountPage() {
     role: "doctor",
     phone: "",
     specialization: "",
+    licence_number: "",
     department: "",
     date_of_birth: "",
     demographic_region: "",
@@ -52,6 +54,7 @@ export default function CreateAccountPage() {
             phone_number: form.phone.trim() || undefined,
             specialization: form.specialization.trim() || undefined,
             department: form.department.trim() || undefined,
+            licence_number: form.licence_number.trim() || undefined,
           },
           token,
         );
@@ -83,6 +86,7 @@ export default function CreateAccountPage() {
         password: "",
         phone: "",
         specialization: "",
+        licence_number: "",
         department: "",
         date_of_birth: "",
         demographic_region: "",
@@ -155,10 +159,11 @@ export default function CreateAccountPage() {
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="account-full-name" className="mb-1 block text-xs font-medium text-slate-700">
                   Full Name
                 </label>
                 <input
+                  id="account-full-name"
                   type="text"
                   required
                   value={form.full_name}
@@ -168,10 +173,11 @@ export default function CreateAccountPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="account-email" className="mb-1 block text-xs font-medium text-slate-700">
                   Email
                 </label>
                 <input
+                  id="account-email"
                   type="email"
                   required
                   value={form.email}
@@ -181,24 +187,37 @@ export default function CreateAccountPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="account-password" className="mb-1 block text-xs font-medium text-slate-700">
                   Password
                 </label>
-                <input
-                  type="password"
-                  required
-                        minLength={8}
-                  value={form.password}
-                  onChange={(e) => updateField("password", e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                <div className="relative">
+                  <input
+                    id="account-password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={form.password}
+                    onChange={(e) => updateField("password", e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-700"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="account-phone" className="mb-1 block text-xs font-medium text-slate-700">
                   Phone
                 </label>
                 <input
+                  id="account-phone"
                   type="tel"
                   required={accountType === "staff" && form.role !== "admin"}
                   value={form.phone}
@@ -210,10 +229,11 @@ export default function CreateAccountPage() {
               {accountType === "staff" ? (
                 <>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                    <label htmlFor="staff-role" className="mb-1 block text-xs font-medium text-slate-700">
                       Staff Role
                     </label>
                     <select
+                      id="staff-role"
                       value={form.role}
                       onChange={(e) => updateField("role", e.target.value)}
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -221,25 +241,55 @@ export default function CreateAccountPage() {
                       <option value="doctor">Doctor</option>
                       <option value="nurse">Nurse</option>
                       <option value="receptionist">Receptionist</option>
+                      <option value="lab_technician">Lab Technician</option>
+                      <option value="pharmacist">Pharmacist</option>
                       <option value="admin">Admin</option>
                     </select>
                   </div>
 
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Specialization / Department
-                    </label>
-                    <input
-                      type="text"
-                      required={form.role === "doctor"}
-                      value={form.specialization}
-                      onChange={(e) =>
-                        updateField("specialization", e.target.value)
-                      }
-                      placeholder="Cardiology / Triage / Front Desk"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
+                  {form.role === "doctor" || form.role === "lab_technician" ? (
+                    <div>
+                      <label htmlFor="staff-specialization" className="mb-1 block text-xs font-medium text-slate-700">
+                        Specialization
+                      </label>
+                      <input
+                        id="staff-specialization"
+                        type="text"
+                        required
+                        value={form.specialization}
+                        onChange={(e) => updateField("specialization", e.target.value)}
+                        placeholder={form.role === "lab_technician" ? "Clinical laboratory" : "Cardiology"}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  ) : form.role === "pharmacist" ? (
+                    <div>
+                      <label htmlFor="staff-licence-number" className="mb-1 block text-xs font-medium text-slate-700">
+                        Licence Number
+                      </label>
+                      <input
+                        id="staff-licence-number"
+                        type="text"
+                        required
+                        value={form.licence_number}
+                        onChange={(e) => updateField("licence_number", e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  ) : form.role !== "receptionist" ? (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Department
+                      </label>
+                      <input
+                        type="text"
+                        value={form.department}
+                        onChange={(e) => updateField("department", e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  ) : null}
+
                 </>
               ) : (
                 <>

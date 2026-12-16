@@ -36,6 +36,7 @@ export class AppointmentController {
         doctor_id,
         appointment_date,
         appointment_time,
+        reason,
         status,
       } = req.body;
 
@@ -60,22 +61,24 @@ export class AppointmentController {
         return res.status(404).json({ message: "Referenced doctor not found" });
       }
 
-      const hasConflict = await AppointmentModel.hasDoctorConflict({
-        doctor_id,
-        appointment_date,
-        appointment_time,
-      });
-      if (hasConflict) {
-        return res.status(409).json({
-          message: "Doctor already has an appointment at this date and time",
+      if (status === undefined || status === "scheduled") {
+        const hasConflict = await AppointmentModel.hasDoctorConflict({
+          doctor_id,
+          appointment_date,
+          appointment_time,
         });
+        if (hasConflict) {
+          return res.status(409).json({
+            message: "Doctor already has a scheduled appointment at this date and time",
+          });
+        }
       }
-
       const appointment = await AppointmentModel.createAppointment({
         patient_id,
         doctor_id,
         appointment_date,
         appointment_time,
+        reason,
         status,
       });
 
@@ -92,7 +95,9 @@ export class AppointmentController {
       if (error.code === "ER_DUP_ENTRY") {
         return res
           .status(409)
-          .json({ message: "Conflicting appointment record" });
+          .json({
+            message: "Doctor already has a scheduled appointment at this date and time",
+          });
       }
       if (
         error.message?.startsWith("Valid ") ||
@@ -131,6 +136,12 @@ export class AppointmentController {
           });
         }
       }
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        if (!doctor || Number(appointment.doctor_id) !== Number(doctor.doctor_id)) {
+          return res.status(403).json({ message: "Forbidden: appointment is not assigned to this doctor" });
+        }
+      }
 
       return res.status(200).json({ appointment });
     } catch (error) {
@@ -147,6 +158,11 @@ export class AppointmentController {
         const ownPatient = await resolvePatientProfileForUser(req.user, res);
         if (!ownPatient) return;
         patient_id = ownPatient.patient_id;
+      }
+      if (req.user?.role === "doctor") {
+        const doctor = await DoctorModel.findByUserId(req.user.user_id);
+        if (!doctor) return res.status(403).json({ message: "Doctor profile not found" });
+        doctor_id = doctor.doctor_id;
       }
 
       const appointments = await AppointmentModel.findByFilters({
@@ -183,6 +199,12 @@ export class AppointmentController {
       if (!existing) {
         return res.status(404).json({ message: "Appointment not found" });
       }
+      if (req.user?.role === "doctor") {
+        const doctorId = await DoctorModel.findByUserId(req.user.user_id);
+        if (!doctorId || Number(existing.doctor_id) !== Number(doctorId.doctor_id)) {
+          return res.status(403).json({ message: "Forbidden: appointment is not assigned to this doctor" });
+        }
+      }
 
       const nextDoctorId =
         req.body.doctor_id !== undefined
@@ -196,6 +218,7 @@ export class AppointmentController {
         req.body.appointment_time !== undefined
           ? req.body.appointment_time
           : existing.appointment_time;
+      const nextStatus = req.body.status ?? existing.status;
 
       if (req.body.doctor_id !== undefined) {
         const doctor = await DoctorModel.findById(req.body.doctor_id);
@@ -207,9 +230,10 @@ export class AppointmentController {
       }
 
       if (
-        req.body.doctor_id !== undefined ||
-        req.body.appointment_date !== undefined ||
-        req.body.appointment_time !== undefined
+        nextStatus === "scheduled" &&
+        (req.body.doctor_id !== undefined ||
+          req.body.appointment_date !== undefined ||
+          req.body.appointment_time !== undefined)
       ) {
         const hasConflict = await AppointmentModel.hasDoctorConflict({
           doctor_id: nextDoctorId,
@@ -242,6 +266,11 @@ export class AppointmentController {
           .status(400)
           .json({ message: "Invalid foreign key reference on appointment" });
       }
+      if (error.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({
+          message: "Doctor already has a scheduled appointment at this date and time",
+        });
+      }
       if (
         error.message?.startsWith("Valid ") ||
         error.message?.startsWith("Invalid ") ||
@@ -264,6 +293,17 @@ export class AppointmentController {
       );
       if (!appointmentId) return;
 
+      const existing = await AppointmentModel.findById(appointmentId);
+      if (!existing) {
+        return res.status(404).json({ message: "Appointment not found" });
+      }
+      if (req.user?.role === "doctor") {
+        const doctorId = await DoctorModel.findByUserId(req.user.user_id);
+        if (!doctorId || Number(existing.doctor_id) !== Number(doctorId.doctor_id)) {
+          return res.status(403).json({ message: "Forbidden: appointment is not assigned to this doctor" });
+        }
+      }
+
       const updated = await AppointmentModel.updateStatus(
         appointmentId,
         req.body.status,
@@ -279,6 +319,11 @@ export class AppointmentController {
     } catch (error) {
       if (error.message?.startsWith("Invalid ")) {
         return res.status(400).json({ message: error.message });
+      }
+      if (error.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({
+          message: "Doctor already has a scheduled appointment at this date and time",
+        });
       }
       console.error("Error updating appointment status:", error);
       return res.status(500).json({ message: "Internal server error" });

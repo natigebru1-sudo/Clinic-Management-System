@@ -42,9 +42,8 @@ export default function PharmacistPage() {
   const pending = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return prescriptions.filter((prescription) => {
-      const available = !prescription.pharmacist_id || Number(prescription.pharmacist_id) === Number(pharmacistId);
       const searchable = `${prescription.prescription_id} ${prescription.medication_name} ${prescription.patient_first_name || ""} ${prescription.patient_last_name || ""} ${prescription.doctor_first_name || ""} ${prescription.doctor_last_name || ""}`.toLowerCase();
-      return prescription.status === "pending" && available && (!normalizedQuery || searchable.includes(normalizedQuery));
+      return pharmacistId !== null && prescription.status === "pending" && Number(prescription.pharmacist_id) === Number(pharmacistId) && (!normalizedQuery || searchable.includes(normalizedQuery));
     });
   }, [prescriptions, pharmacistId, query]);
 
@@ -71,7 +70,7 @@ export default function PharmacistPage() {
         <div className="min-w-24 rounded-xl bg-white/15 px-4 py-3"><p className="text-2xl font-bold">{pending.length}</p><p className="text-xs text-violet-100">To dispense</p></div>
       </header>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-lg font-semibold">Pending prescriptions</h2><p className="mt-1 text-sm text-slate-500">Unassigned prescriptions and prescriptions assigned to you appear here.</p></div><label className="relative block sm:w-80"><Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-400"/><input className={`${inputClass} pl-9`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search medication, patient, or ID" aria-label="Search prescriptions"/></label></div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-lg font-semibold">Pending prescriptions</h2><p className="mt-1 text-sm text-slate-500">Prescriptions assigned to you appear here.</p></div><label className="relative block sm:w-80"><Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-400"/><input className={`${inputClass} pl-9`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search medication, patient, or ID" aria-label="Search prescriptions"/></label></div>
 
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}

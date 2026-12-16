@@ -5,6 +5,11 @@ import { sanitizeUser, sanitizeUsers } from "../utils/sanitize.js";
 export class PharmacistController {
   static async getAll(req, res) {
     try {
+      if (req.user?.role === "pharmacist") {
+        const pharmacist = await PharmacistModel.findByUserId(req.user.user_id);
+        return res.status(200).json({ pharmacists: sanitizeUsers(pharmacist ? [pharmacist] : []) });
+      }
+      if (req.user?.role !== "admin") return res.status(403).json({ message: "Forbidden" });
       const pharmacists = await PharmacistModel.findAll();
       return res.status(200).json({ pharmacists: sanitizeUsers(pharmacists) });
     } catch (error) {
@@ -24,6 +29,9 @@ export class PharmacistController {
       if (!pharmacist) {
         return res.status(404).json({ message: "Pharmacist not found" });
       }
+      if (req.user?.role !== "admin" && Number(pharmacist.user_id) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
+      }
 
       return res.status(200).json({ pharmacist: sanitizeUser(pharmacist) });
     } catch (error) {
@@ -42,6 +50,9 @@ export class PharmacistController {
       const pharmacist = await PharmacistModel.findByUserId(userId);
       if (!pharmacist) {
         return res.status(404).json({ message: "Pharmacist not found" });
+      }
+      if (req.user?.role !== "admin" && Number(userId) !== Number(req.user?.user_id)) {
+        return res.status(403).json({ message: "Forbidden: staff may only view their own profile" });
       }
 
       return res.status(200).json({ pharmacist: sanitizeUser(pharmacist) });

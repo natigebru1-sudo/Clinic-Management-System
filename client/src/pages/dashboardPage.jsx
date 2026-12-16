@@ -9,6 +9,8 @@ import {
   Clock,
   CreditCard,
   FileText,
+  FlaskConical,
+  Pill,
   Receipt,
   ShieldCheck,
   Stethoscope,
@@ -21,9 +23,17 @@ import StatusBadge from "../components/ui/statusBadge.jsx";
 import {
   appointmentsApi,
   billsApi,
+  labOrdersApi,
   medicalRecordsApi,
+  prescriptionsApi,
 } from "../api/clinicalApi.js";
-import { doctorsApi, nursesApi, patientsApi } from "../api/directoryApi.js";
+import {
+  doctorsApi,
+  labTechniciansApi,
+  nursesApi,
+  patientsApi,
+  pharmacistsApi,
+} from "../api/directoryApi.js";
 import { extractCollection } from "../api/response.js";
 import { useAuth } from "../context/authContext.jsx";
 
@@ -56,11 +66,21 @@ const ROLE_CONFIG = {
     subtitle:
       "Register new patients, schedule appointments, and settle clinic bills.",
   },
+  lab_technician: {
+    shellTitle: "Laboratory Workspace",
+    heading: "Lab Technician Dashboard",
+    subtitle: "Track available tests, record findings, and send results to the care team.",
+  },
+  pharmacist: {
+    shellTitle: "Pharmacy Workspace",
+    heading: "Pharmacist Dashboard",
+    subtitle: "Review pending prescriptions and keep dispensing work moving.",
+  },
   patient: {
     shellTitle: "Patient Portal",
     heading: "My Health Dashboard",
     subtitle:
-      "View your upcoming appointments, medical records, and billing statements.",
+      "View your upcoming appointments and billing statements.",
   },
 };
 
@@ -70,6 +90,8 @@ export default function DashboardPage() {
     patients: [],
     doctors: [],
     nurses: [],
+    labOrders: [],
+    prescriptions: [],
     appointments: [],
     records: [],
     bills: [],
@@ -106,14 +128,56 @@ export default function DashboardPage() {
         );
       }
 
-      tasks.push(
-        appointmentsApi
-          .list({}, token)
-          .then((r) => ["appointments", normalizeList(r)])
-          .catch(() => ["appointments", []]),
-      );
+      if (hasRole(["lab_technician"])) {
+        tasks.push(
+          Promise.all([
+            labOrdersApi.list({}, token),
+            labTechniciansApi.list({}, token),
+          ])
+            .then(([ordersResponse, techniciansResponse]) => {
+              const technician = normalizeList(techniciansResponse).find(
+                (item) => Number(item.user_id) === Number(user?.user_id),
+              );
+              const orders = normalizeList(ordersResponse).filter(
+                (order) =>
+                  Number(order.lab_technician_id) === Number(technician?.lab_technician_id),
+              );
+              return ["labOrders", orders];
+            })
+            .catch(() => ["labOrders", []]),
+        );
+      }
 
-      if (hasRole(["admin", "doctor", "nurse", "patient"])) {
+      if (hasRole(["pharmacist"])) {
+        tasks.push(
+          Promise.all([
+            prescriptionsApi.list({}, token),
+            pharmacistsApi.list({}, token),
+          ])
+            .then(([prescriptionsResponse, pharmacistsResponse]) => {
+              const pharmacist = normalizeList(pharmacistsResponse).find(
+                (item) => Number(item.user_id) === Number(user?.user_id),
+              );
+              const prescriptions = normalizeList(prescriptionsResponse).filter(
+                (prescription) =>
+                  Number(prescription.pharmacist_id) === Number(pharmacist?.pharmacist_id),
+              );
+              return ["prescriptions", prescriptions];
+            })
+            .catch(() => ["prescriptions", []]),
+        );
+      }
+
+      if (hasRole(["admin", "doctor", "nurse", "receptionist", "patient"])) {
+        tasks.push(
+          appointmentsApi
+            .list({}, token)
+            .then((r) => ["appointments", normalizeList(r)])
+            .catch(() => ["appointments", []]),
+        );
+      }
+
+      if (hasRole(["admin", "doctor"])) {
         tasks.push(
           medicalRecordsApi
             .list({}, token)
@@ -148,7 +212,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [token, hasRole]);
+  }, [token, hasRole, user?.user_id]);
 
   const currentRole = role || "patient";
   const config = ROLE_CONFIG[currentRole] || ROLE_CONFIG.patient;
@@ -199,12 +263,28 @@ export default function DashboardPage() {
         to: "/patients",
       },
     ];
+  } else if (currentRole === "lab_technician") {
+    const pendingTests = data.labOrders.filter((order) => order.status === "pending").length;
+    const activeTests = data.labOrders.filter((order) => order.status === "in_progress").length;
+    const completedTests = data.labOrders.filter((order) => order.status === "completed").length;
+    kpiCards = [
+      { label: "Tests to Start", value: pendingTests, hint: "Available for lab work", icon: FlaskConical, to: "/lab-work" },
+      { label: "In Progress", value: activeTests, hint: "Tests awaiting results", icon: Activity, to: "/lab-work" },
+      { label: "Completed Reports", value: completedTests, hint: "Results submitted", icon: CheckCircle2, to: "/lab-orders" },
+    ];
+  } else if (currentRole === "pharmacist") {
+    const pendingPrescriptions = data.prescriptions.filter((item) => item.status === "pending").length;
+    const dispensedPrescriptions = data.prescriptions.filter((item) => item.status === "dispensed").length;
+    kpiCards = [
+      { label: "To Dispense", value: pendingPrescriptions, hint: "Pending prescriptions", icon: Pill, to: "/pharmacy-work" },
+      { label: "Dispensed", value: dispensedPrescriptions, hint: "Completed prescriptions", icon: CheckCircle2, to: "/prescriptions" },
+    ];
   } else if (currentRole === "nurse") {
     kpiCards = [
       {
-        label: "Triage & Check-In Queue",
+        label: "Appointment Schedule",
         value: activeAppointments.length,
-        hint: "Patients waiting or scheduled",
+        hint: "Scheduled and confirmed visits",
         icon: Activity,
         to: "/appointments",
       },
@@ -214,13 +294,6 @@ export default function DashboardPage() {
         hint: `${data.appointments.length} total visits`,
         icon: CheckCircle2,
         to: "/appointments",
-      },
-      {
-        label: "Nursing & Clinical Notes",
-        value: data.records.length,
-        hint: "Patient encounter records",
-        icon: ClipboardCheck,
-        to: "/records",
       },
       {
         label: "Registered Patients",
@@ -310,13 +383,6 @@ export default function DashboardPage() {
         to: "/appointments",
       },
       {
-        label: "Medical Records",
-        value: data.records.length,
-        hint: "Diagnoses & clinical notes",
-        icon: FileText,
-        to: "/records",
-      },
-      {
         label: "Unpaid Bills",
         value: unpaidBills.length,
         hint: `${data.bills.length} total statements`,
@@ -341,6 +407,12 @@ export default function DashboardPage() {
           icon: ShieldCheck,
           primary: false,
         },
+        {
+          label: "Nurse Assignments",
+          to: "/nurse-assignments",
+          icon: ClipboardCheck,
+          primary: false,
+        },
       ],
       doctor: [
         {
@@ -355,17 +427,31 @@ export default function DashboardPage() {
           icon: Calendar,
           primary: false,
         },
+        {
+          label: "Nurse Assignments",
+          to: "/nurse-assignments",
+          icon: ClipboardCheck,
+          primary: false,
+        },
+      ],
+      lab_technician: [
+        { label: "Open Lab Workspace", to: "/lab-work", icon: FlaskConical, primary: true },
+        { label: "All Lab Orders", to: "/lab-orders", icon: ClipboardCheck, primary: false },
+      ],
+      pharmacist: [
+        { label: "Open Pharmacy Workspace", to: "/pharmacy-work", icon: Pill, primary: true },
+        { label: "All Prescriptions", to: "/prescriptions", icon: FileText, primary: false },
       ],
       nurse: [
         {
-          label: "Open Triage Queue",
+          label: "View Appointment Queue",
           to: "/appointments",
           icon: Clock,
           primary: true,
         },
         {
-          label: "Clinical Records",
-          to: "/records",
+          label: "My Nurse Assignments",
+          to: "/nurse-assignments",
           icon: ClipboardCheck,
           primary: false,
         },
@@ -397,11 +483,30 @@ export default function DashboardPage() {
           icon: Calendar,
           primary: true,
         },
-        { label: "My Records", to: "/records", icon: FileText, primary: false },
       ],
     }[currentRole] || [];
 
   const recentAppointments = data.appointments.slice(0, 5);
+  const recentWorkflowItems = currentRole === "lab_technician"
+    ? data.labOrders.filter((order) => ["pending", "in_progress"].includes(order.status)).slice(0, 5).map((order) => ({
+        id: order.lab_order_id,
+        title: order.test_name,
+        subtitle: `Patient: ${order.patient_first_name || ""} ${order.patient_last_name || `#${order.patient_id}`}`.trim(),
+        status: order.status,
+      }))
+    : currentRole === "pharmacist"
+      ? data.prescriptions.filter((item) => item.status === "pending").slice(0, 5).map((item) => ({
+          id: item.prescription_id,
+          title: item.medication_name,
+          subtitle: `Patient: ${item.patient_first_name || ""} ${item.patient_last_name || `#${item.patient_id}`}`.trim(),
+          status: item.status,
+        }))
+      : recentAppointments.map((appt, idx) => ({
+          id: appt?.id ?? appt?.appointment_id ?? idx,
+          title: appt?.patient_name || appt?.patient?.full_name || `Patient #${appt?.patient_id ?? "—"}`,
+          subtitle: `${appt?.reason || "General visit"} • ${appt?.appointment_date || appt?.scheduled_at || "Time TBD"}`,
+          status: appt?.status || "scheduled",
+        }));
   const recentRecords = data.records.slice(0, 5);
   const pendingBillsPreview = unpaidBills.slice(0, 5);
 
@@ -470,17 +575,21 @@ export default function DashboardPage() {
                   {currentRole === "doctor"
                     ? "Upcoming Consultations"
                     : currentRole === "nurse"
-                      ? "Patient Triage & Visit Queue"
+                        ? "Appointment Schedule"
                       : currentRole === "receptionist"
                         ? "Front-Desk Appointment Schedule"
-                        : "Recent Appointments"}
+                        : currentRole === "lab_technician"
+                          ? "Open Lab Tests"
+                          : currentRole === "pharmacist"
+                            ? "Pending Prescriptions"
+                            : "Recent Appointments"}
                 </h2>
                 <p className="text-xs text-slate-500">
                   Latest scheduled and active clinic visits
                 </p>
               </div>
               <Link
-                to="/appointments"
+                to={currentRole === "lab_technician" ? "/lab-work" : currentRole === "pharmacist" ? "/pharmacy-work" : "/appointments"}
                 className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 hover:text-sky-700"
               >
                 View all <ArrowRight className="h-3.5 w-3.5" />
@@ -491,38 +600,76 @@ export default function DashboardPage() {
               <p className="py-6 text-center text-xs text-slate-400">
                 Loading appointments...
               </p>
-            ) : recentAppointments.length === 0 ? (
+            ) : recentWorkflowItems.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-500">
-                No appointments found.
+                {currentRole === "lab_technician"
+                  ? "No open lab tests found."
+                  : currentRole === "pharmacist"
+                    ? "No pending prescriptions found."
+                    : "No appointments found."}
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {recentAppointments.map((appt, idx) => (
+                {recentWorkflowItems.map((item) => (
                   <li
-                    key={appt?.id ?? appt?.appointment_id ?? idx}
+                    key={item.id}
                     className="flex items-center justify-between gap-3 py-3 text-sm"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-800">
-                        {appt?.patient_name ||
-                          appt?.patient?.full_name ||
-                          `Patient #${appt?.patient_id ?? "—"}`}
-                      </p>
-                      <p className="truncate text-xs text-slate-500">
-                        {appt?.reason || "General visit"} •{" "}
-                        {appt?.appointment_date ||
-                          appt?.scheduled_at ||
-                          "Time TBD"}
-                      </p>
+                      <p className="truncate font-medium text-slate-800">{item.title}</p>
+                      <p className="truncate text-xs text-slate-500">{item.subtitle}</p>
                     </div>
-                    <StatusBadge status={appt?.status || "scheduled"} />
+                    <StatusBadge status={item.status} />
                   </li>
                 ))}
               </ul>
             )}
           </div>
 
-          {currentRole === "receptionist" ? (
+          {currentRole === "lab_technician" || currentRole === "pharmacist" ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    {currentRole === "lab_technician" ? "Laboratory Work" : "Pharmacy Work"}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {currentRole === "lab_technician"
+                      ? "Open the lab workspace to process tests and submit results."
+                      : "Open the pharmacy workspace to review and dispense prescriptions."}
+                  </p>
+                </div>
+                <Link
+                  to={currentRole === "lab_technician" ? "/lab-work" : "/pharmacy-work"}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 hover:text-sky-700"
+                >
+                  Open workspace <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-3 pt-4 text-center">
+                <div className="rounded-lg bg-slate-50 p-4">
+                  <p className="text-2xl font-bold text-slate-900">
+                    {currentRole === "lab_technician"
+                      ? data.labOrders.filter((order) => order.status === "pending").length
+                      : data.prescriptions.filter((item) => item.status === "pending").length}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {currentRole === "lab_technician" ? "Tests to start" : "To dispense"}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-4">
+                  <p className="text-2xl font-bold text-slate-900">
+                    {currentRole === "lab_technician"
+                      ? data.labOrders.filter((order) => order.status === "in_progress").length
+                      : data.prescriptions.filter((item) => item.status === "dispensed").length}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {currentRole === "lab_technician" ? "In progress" : "Dispensed"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : currentRole === "receptionist" ? (
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
@@ -575,16 +722,12 @@ export default function DashboardPage() {
               )}
             </div>
           ) : (
-            hasRole(["admin", "doctor", "nurse", "patient"]) && (
+            hasRole(["admin", "doctor"]) && (
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div>
                     <h2 className="text-sm font-semibold text-slate-900">
-                      {currentRole === "doctor"
-                        ? "Recent Diagnoses & Chart Updates"
-                        : currentRole === "nurse"
-                          ? "Recent Clinical Notes"
-                          : "Latest Medical Records"}
+                      {currentRole === "doctor" ? "Recent Diagnoses & Chart Updates" : "Latest Medical Records"}
                     </h2>
                     <p className="text-xs text-slate-500">
                       Recent patient encounter entries

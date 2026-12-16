@@ -13,12 +13,20 @@ import {
 
 const router = Router();
 
+function requirePatientIdForStaffBooking(req, res, next) {
+  if (req.user?.role !== "patient" && req.body.patient_id === undefined) {
+    return res.status(400).json({ message: "patient_id is required" });
+  }
+  return next();
+}
+
 router.use(authenticateToken);
 
 router.post(
   "/",
   authorizeRoles("admin", "receptionist", "patient"),
   validate(createAppointmentSchema),
+  requirePatientIdForStaffBooking,
   AppointmentController.createAppointment,
 );
 
@@ -38,7 +46,7 @@ router.get(
 
 router.patch(
   "/:id/status",
-  authorizeRoles("admin", "doctor", "nurse", "receptionist"),
+  authorizeRoles("admin", "doctor", "receptionist"),
   validate(updateAppointmentStatusSchema),
   AppointmentController.updateAppointmentStatus,
 );

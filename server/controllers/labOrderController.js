@@ -103,6 +103,19 @@ export class LabOrderController {
         return res.status(200).json({ lab_orders: orders });
       }
 
+      if (req.user?.role === "lab_technician") {
+        const technicianId = await getLabTechIdForUser(req.user.user_id);
+        if (!technicianId) return res.status(200).json({ lab_orders: [] });
+        const orders = await LabOrderModel.findAll({ lab_technician_id: technicianId });
+        return res.status(200).json({ lab_orders: orders });
+      }
+      if (req.user?.role === "doctor") {
+        const doctorId = await getDoctorIdForUser(req.user.user_id);
+        if (!doctorId) return res.status(200).json({ lab_orders: [] });
+        const orders = await LabOrderModel.findAll({ doctor_id: doctorId });
+        return res.status(200).json({ lab_orders: orders });
+      }
+
       const orders = await LabOrderModel.findAll();
       return res.status(200).json({ lab_orders: orders });
     } catch (error) {
@@ -127,6 +140,18 @@ export class LabOrderController {
         const patientId = await getPatientIdForUser(req.user.user_id);
         if (order.patient_id !== patientId) {
           return res.status(403).json({ message: "Forbidden" });
+        }
+      }
+      if (req.user?.role === "lab_technician") {
+        const technicianId = await getLabTechIdForUser(req.user.user_id);
+        if (!technicianId || Number(order.lab_technician_id) !== Number(technicianId)) {
+          return res.status(403).json({ message: "Forbidden: lab order is not assigned to this technician" });
+        }
+      }
+      if (req.user?.role === "doctor") {
+        const doctorId = await getDoctorIdForUser(req.user.user_id);
+        if (!doctorId || Number(order.doctor_id) !== Number(doctorId)) {
+          return res.status(403).json({ message: "Forbidden: lab order is not assigned to this doctor" });
         }
       }
 
@@ -156,6 +181,19 @@ export class LabOrderController {
         techId = await getLabTechIdForUser(req.user.user_id);
         if (!techId) {
           return res.status(403).json({ message: "Lab technician profile not found" });
+        }
+        if (Number(existing.lab_technician_id) !== Number(techId)) {
+          return res.status(403).json({ message: "Forbidden: lab order is not assigned to this technician" });
+        }
+        if (body.lab_technician_id !== undefined && Number(body.lab_technician_id) !== Number(techId)) {
+          return res.status(403).json({ message: "Technicians cannot reassign lab orders" });
+        }
+        techId = existing.lab_technician_id;
+      }
+      if (req.user?.role === "doctor") {
+        const doctorId = await getDoctorIdForUser(req.user.user_id);
+        if (!doctorId || Number(existing.doctor_id) !== Number(doctorId)) {
+          return res.status(403).json({ message: "Forbidden: lab order is not assigned to this doctor" });
         }
       }
 

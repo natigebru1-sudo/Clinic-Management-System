@@ -54,6 +54,24 @@ function normalizeDateOfBirth(value) {
 }
 
 export class PatientModel {
+  static async findByDoctorId(doctor_id) {
+    const id = parsePositiveInt(doctor_id, "doctor_id");
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT
+         p.patient_id, p.user_id, p.first_name, p.last_name,
+         p.date_of_birth, p.phone_number, p.demographic_region,
+         p.created_at, p.updated_at, u.email, u.role, u.is_active
+       FROM patient AS p
+       INNER JOIN users AS u ON p.user_id = u.user_id
+       LEFT JOIN appointment AS a ON a.patient_id = p.patient_id
+       LEFT JOIN medical_record AS mr ON mr.patient_id = p.patient_id
+       WHERE a.doctor_id = ? OR mr.doctor_id = ?
+       ORDER BY p.patient_id ASC`,
+      [id, id],
+    );
+    return rows;
+  }
+
   static async findAll() {
     const [rows] = await pool.execute(`
       SELECT
