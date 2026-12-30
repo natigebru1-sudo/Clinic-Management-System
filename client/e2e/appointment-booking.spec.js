@@ -1,50 +1,55 @@
-import { expect, test } from "@playwright/test";
+import { expect, request as playwrightRequest, test } from "@playwright/test";
 import process from "node:process";
 
-test("receptionist logs in and books a future appointment", async ({ page, request }) => {
-  const api = await request.newContext({ baseURL: process.env.TEST_API_URL });
+test("receptionist logs in and books a future appointment", async ({ page }) => {
+  const api = await playwrightRequest.newContext({ baseURL: process.env.TEST_API_URL });
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const adminEmail = process.env.TEST_ADMIN_EMAIL;
   const adminPassword = process.env.TEST_ADMIN_PASSWORD;
 
-  const loginResponse = await api.post("/api/auth/login", {
-    data: { email: adminEmail, password: adminPassword },
-  });
-  expect(loginResponse.status()).toBe(200);
-  const { token } = await loginResponse.json();
+  let patientId;
+  let doctorId;
+  try {
+    const loginResponse = await api.post("/api/auth/login", {
+      data: { email: adminEmail, password: adminPassword },
+    });
+    expect(loginResponse.status()).toBe(200);
+    const { token } = await loginResponse.json();
 
-  const patientResponse = await api.post("/api/users/patients", {
-    headers: { Authorization: `Bearer ${token}` },
-    data: {
-      email: `e2e-patient-${suffix}@example.invalid`,
-      password: "Test-only-password-123!",
-      first_name: "Browser",
-      last_name: "Test Patient",
-      demographic_region: "Test Region",
-    },
-  });
-  expect(patientResponse.status()).toBe(201);
-  const patientId = (await patientResponse.json()).user.profile.patient_id;
+    const patientResponse = await api.post("/api/users/patients", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        email: `e2e-patient-${suffix}@example.invalid`,
+        password: "Test-only-password-123!",
+        first_name: "Browser",
+        last_name: "Test Patient",
+        demographic_region: "Test Region",
+      },
+    });
+    expect(patientResponse.status()).toBe(201);
+    patientId = (await patientResponse.json()).user.profile.patient_id;
 
-  const doctorResponse = await api.post("/api/users/staff", {
-    headers: { Authorization: `Bearer ${token}` },
-    data: {
-      email: `e2e-doctor-${suffix}@example.invalid`,
-      password: "Test-only-password-123!",
-      role: "doctor",
-      first_name: "Browser",
-      last_name: "Test Doctor",
-      phone_number: "5550199",
-      specialization: "Testing",
-    },
-  });
-  expect(doctorResponse.status()).toBe(201);
-  const doctorId = (await doctorResponse.json()).user.profile.doctor_id;
-  await api.dispose();
+    const doctorResponse = await api.post("/api/users/staff", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        email: `e2e-doctor-${suffix}@example.invalid`,
+        password: "Test-only-password-123!",
+        role: "doctor",
+        first_name: "Browser",
+        last_name: "Test Doctor",
+        phone_number: "5550199",
+        specialization: "Testing",
+      },
+    });
+    expect(doctorResponse.status()).toBe(201);
+    doctorId = (await doctorResponse.json()).user.profile.doctor_id;
+  } finally {
+    await api.dispose();
+  }
 
   await page.goto("/login");
   await page.getByLabel("Email Address").fill(adminEmail);
-  await page.getByLabel("Password").fill(adminPassword);
+  await page.locator("#login-password").fill(adminPassword);
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 
@@ -56,7 +61,26 @@ test("receptionist logs in and books a future appointment", async ({ page, reque
   await page.getByLabel("Date & Time").fill(appointmentDateTime);
   await page.getByRole("button", { name: "Book" }).click();
 
-  await expect(page.getByRole("cell", { name: `${date} ${time}` })).toBeVisible();
+  const bookedAppointmentRow = page
+    .getByRole("row")
+    .filter({
+      has: page.getByRole("cell", {
+        name: String(patientId),
+        exact: true,
+      }),
+    })
+    .filter({
+      has: page.getByRole("cell", {
+        name: String(doctorId),
+        exact: true,
+      }),
+    });
+  await expect(
+    bookedAppointmentRow.getByRole("cell", {
+      name: `${date} ${time}:00`,
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 function futureLocalDateTime(daysAhead, hour, minute) {

@@ -1,9 +1,33 @@
 import { defineConfig } from "@playwright/test";
+import net from "node:net";
 import process from "node:process";
 
-const apiPort = Number(process.env.TEST_API_PORT || 5089);
+async function findAvailablePort(startPort) {
+  for (let port = startPort; port < startPort + 100; port += 1) {
+    const server = net.createServer();
+    try {
+      await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, "127.0.0.1", resolve);
+      });
+      await new Promise((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+      return port;
+    } catch (error) {
+      server.close();
+      if (error.code !== "EADDRINUSE") throw error;
+    }
+  }
+  throw new Error(`No free test port found from ${startPort} to ${startPort + 99}`);
+}
+
+const apiPort = process.env.TEST_API_PORT
+  ? Number(process.env.TEST_API_PORT)
+  : await findAvailablePort(52089);
+const clientPort = Number(process.env.TEST_CLIENT_PORT || 5174);
 const apiUrl = `http://127.0.0.1:${apiPort}`;
-const clientUrl = "http://127.0.0.1:3000";
+const clientUrl = `http://127.0.0.1:${clientPort}`;
 const adminEmail = process.env.TEST_ADMIN_EMAIL || "codex-test-admin@example.invalid";
 const adminPassword = process.env.TEST_ADMIN_PASSWORD || "Test-admin-password-123!";
 
@@ -22,24 +46,27 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "node ../server/tests/start-test-server.js",
+      command: "node app.js",
+      cwd: "../server",
       url: `${apiUrl}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
-        TEST_API_PORT: String(apiPort),
-        TEST_DB_NAME: process.env.TEST_DB_NAME || "clinic_management_test",
-        TEST_ADMIN_EMAIL: adminEmail,
-        TEST_ADMIN_PASSWORD: adminPassword,
+        PORT: String(apiPort),
+        DB_NAME: process.env.TEST_DB_NAME || "clinic_management_test",
+        DEFAULT_ADMIN_EMAIL: adminEmail,
+        DEFAULT_ADMIN_PASSWORD: adminPassword,
+        CLIENT_URL: clientUrl,
+        JWT_SECRET: process.env.JWT_SECRET || "local-tests-only-jwt-secret-not-for-production",
         NODE_ENV: "test",
       },
     },
     {
-      command: "npm run dev -- --host 127.0.0.1 --port 3000 --strictPort",
+      command: `node ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${clientPort} --strictPort`,
       url: clientUrl,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { VITE_API_URL: apiUrl },
+      env: { VITE_API_URL: `${apiUrl}/api` },
     },
   ],
 });
